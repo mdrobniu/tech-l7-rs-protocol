@@ -238,6 +238,20 @@ for idn,nm,item in (('opozn_styk','Opoznienie styku beznapieciowego',1101),('opo
 a('')
 
 a('select:')
+for k,n,z in ZONES:
+    a(f'''  # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
+  - platform: template
+    id: {k}_ikona_sel
+    name: "{n} ikona"
+    icon: mdi:image-edit
+    optimistic: false
+    options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
+    set_action:
+      - lambda: |-
+          if (!id({k}_nazwa_ok)) {{ ESP_LOGW("tech", "{n}: ikona nie odebrana jeszcze ze sterownika"); return; }}
+          int i = x.empty() ? -1 : (x[0] - '0');
+          if (i < 0 || i > 7 || i == id({k}_ikona)) return;
+          id(wyslij_tekst).execute(techrs::zone_name_text({z}, id({k}_nazwa).state, i));''')
 OPTS=['Stala temperatura','Ograniczenie czasowe','Harmonogram lokalny']+[f'Harmonogram globalny {i}' for i in range(1,6)]
 for k,n,z in ZONES:
     K=k
@@ -348,8 +362,14 @@ script:
                 id(uart_tx).write_array(f.data(), f.size());
             - delay: 400ms
 
-text_sensor:
-  - platform: template
+text_sensor:''')
+for k,n,z in ZONES:
+    a(f'''  - platform: template
+    id: {k}_ikona_ha
+    name: "{n} ikona HA"
+    icon: mdi:home-assistant
+    entity_category: diagnostic''')
+a('''  - platform: template
     id: rs_last_text
     name: "RS ostatni rekord"
     entity_category: diagnostic''')
@@ -543,7 +563,7 @@ a('''                default: break;
             for (auto &n : techrs::parse_names(t)) {
               switch (n.zone_id) {''')
 for k,n,z in ZONES:
-    a(f'                case {z}: {{ id({k}_ikona) = n.icon; id({k}_nazwa_ok) = true; std::string old = id({k}_nazwa).state; if (old != n.name) {{ if (!old.empty() && old != "{n}" && id({k}_hist).rfind(old, 0) != 0) {{ std::string h = old + (id({k}_hist).empty() ? "" : " | " + id({k}_hist)); if (h.size() > 110) h.resize(110); id({k}_hist) = h; id({k}_hist_ts).publish_state(h); }} ESP_LOGI("tech", "{n}: nazwa ze sterownika: %s", n.name.c_str()); id({k}_nazwa).publish_state(n.name); }} }} break;')
+    a(f'                case {z}: {{ id({k}_ikona) = n.icon; id({k}_ikona_sel).publish_state(techrs::icon_label(n.icon)); id({k}_ikona_ha).publish_state(techrs::icon_mdi(n.icon)); id({k}_nazwa_ok) = true; std::string old = id({k}_nazwa).state; if (old != n.name) {{ if (!old.empty() && old != "{n}" && id({k}_hist).rfind(old, 0) != 0) {{ std::string h = old + (id({k}_hist).empty() ? "" : " | " + id({k}_hist)); if (h.size() > 110) h.resize(110); id({k}_hist) = h; id({k}_hist_ts).publish_state(h); }} ESP_LOGI("tech", "{n}: nazwa ze sterownika: %s", n.name.c_str()); id({k}_nazwa).publish_state(n.name); }} }} break;')
 a('''                default: break;
               }
             }

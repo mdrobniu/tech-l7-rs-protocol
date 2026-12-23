@@ -716,6 +716,71 @@ number:
           text: !lambda 'return techrs::menu_text(1102, (int) lroundf(x * 1));'
 
 select:
+  # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
+  - platform: template
+    id: strefa1_ikona_sel
+    name: "Strefa 1 ikona"
+    icon: mdi:image-edit
+    optimistic: false
+    options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
+    set_action:
+      - lambda: |-
+          if (!id(strefa1_nazwa_ok)) { ESP_LOGW("tech", "Strefa 1: ikona nie odebrana jeszcze ze sterownika"); return; }
+          int i = x.empty() ? -1 : (x[0] - '0');
+          if (i < 0 || i > 7 || i == id(strefa1_ikona)) return;
+          id(wyslij_tekst).execute(techrs::zone_name_text(1109, id(strefa1_nazwa).state, i));
+  # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
+  - platform: template
+    id: strefa2_ikona_sel
+    name: "Strefa 2 ikona"
+    icon: mdi:image-edit
+    optimistic: false
+    options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
+    set_action:
+      - lambda: |-
+          if (!id(strefa2_nazwa_ok)) { ESP_LOGW("tech", "Strefa 2: ikona nie odebrana jeszcze ze sterownika"); return; }
+          int i = x.empty() ? -1 : (x[0] - '0');
+          if (i < 0 || i > 7 || i == id(strefa2_ikona)) return;
+          id(wyslij_tekst).execute(techrs::zone_name_text(1114, id(strefa2_nazwa).state, i));
+  # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
+  - platform: template
+    id: strefa3_ikona_sel
+    name: "Strefa 3 ikona"
+    icon: mdi:image-edit
+    optimistic: false
+    options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
+    set_action:
+      - lambda: |-
+          if (!id(strefa3_nazwa_ok)) { ESP_LOGW("tech", "Strefa 3: ikona nie odebrana jeszcze ze sterownika"); return; }
+          int i = x.empty() ? -1 : (x[0] - '0');
+          if (i < 0 || i > 7 || i == id(strefa3_ikona)) return;
+          id(wyslij_tekst).execute(techrs::zone_name_text(1119, id(strefa3_nazwa).state, i));
+  # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
+  - platform: template
+    id: strefa4_ikona_sel
+    name: "Strefa 4 ikona"
+    icon: mdi:image-edit
+    optimistic: false
+    options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
+    set_action:
+      - lambda: |-
+          if (!id(strefa4_nazwa_ok)) { ESP_LOGW("tech", "Strefa 4: ikona nie odebrana jeszcze ze sterownika"); return; }
+          int i = x.empty() ? -1 : (x[0] - '0');
+          if (i < 0 || i > 7 || i == id(strefa4_ikona)) return;
+          id(wyslij_tekst).execute(techrs::zone_name_text(1124, id(strefa4_nazwa).state, i));
+  # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
+  - platform: template
+    id: strefa5_ikona_sel
+    name: "Strefa 5 ikona"
+    icon: mdi:image-edit
+    optimistic: false
+    options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
+    set_action:
+      - lambda: |-
+          if (!id(strefa5_nazwa_ok)) { ESP_LOGW("tech", "Strefa 5: ikona nie odebrana jeszcze ze sterownika"); return; }
+          int i = x.empty() ? -1 : (x[0] - '0');
+          if (i < 0 || i > 7 || i == id(strefa5_ikona)) return;
+          id(wyslij_tekst).execute(techrs::zone_name_text(1129, id(strefa5_nazwa).state, i));
   # Przelaczenie na harmonogram wysyla sam rekord trybu (bez tabeli przedzialow) - NIE sprawdzone, czy sterownik to przyjmie;
   # pewna droga to akcja "harmonogram", ktora wysyla tabele i tryb razem (tak robi modul).
   - platform: template
@@ -1015,6 +1080,31 @@ script:
             - delay: 400ms
 
 text_sensor:
+  - platform: template
+    id: strefa1_ikona_ha
+    name: "Strefa 1 ikona HA"
+    icon: mdi:home-assistant
+    entity_category: diagnostic
+  - platform: template
+    id: strefa2_ikona_ha
+    name: "Strefa 2 ikona HA"
+    icon: mdi:home-assistant
+    entity_category: diagnostic
+  - platform: template
+    id: strefa3_ikona_ha
+    name: "Strefa 3 ikona HA"
+    icon: mdi:home-assistant
+    entity_category: diagnostic
+  - platform: template
+    id: strefa4_ikona_ha
+    name: "Strefa 4 ikona HA"
+    icon: mdi:home-assistant
+    entity_category: diagnostic
+  - platform: template
+    id: strefa5_ikona_ha
+    name: "Strefa 5 ikona HA"
+    icon: mdi:home-assistant
+    entity_category: diagnostic
   - platform: template
     id: rs_last_text
     name: "RS ostatni rekord"
@@ -1590,11 +1680,11 @@ interval:
             }
             for (auto &n : techrs::parse_names(t)) {
               switch (n.zone_id) {
-                case 1109: { id(strefa1_ikona) = n.icon; id(strefa1_nazwa_ok) = true; std::string old = id(strefa1_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 1" && id(strefa1_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa1_hist).empty() ? "" : " | " + id(strefa1_hist)); if (h.size() > 110) h.resize(110); id(strefa1_hist) = h; id(strefa1_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 1: nazwa ze sterownika: %s", n.name.c_str()); id(strefa1_nazwa).publish_state(n.name); } } break;
-                case 1114: { id(strefa2_ikona) = n.icon; id(strefa2_nazwa_ok) = true; std::string old = id(strefa2_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 2" && id(strefa2_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa2_hist).empty() ? "" : " | " + id(strefa2_hist)); if (h.size() > 110) h.resize(110); id(strefa2_hist) = h; id(strefa2_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 2: nazwa ze sterownika: %s", n.name.c_str()); id(strefa2_nazwa).publish_state(n.name); } } break;
-                case 1119: { id(strefa3_ikona) = n.icon; id(strefa3_nazwa_ok) = true; std::string old = id(strefa3_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 3" && id(strefa3_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa3_hist).empty() ? "" : " | " + id(strefa3_hist)); if (h.size() > 110) h.resize(110); id(strefa3_hist) = h; id(strefa3_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 3: nazwa ze sterownika: %s", n.name.c_str()); id(strefa3_nazwa).publish_state(n.name); } } break;
-                case 1124: { id(strefa4_ikona) = n.icon; id(strefa4_nazwa_ok) = true; std::string old = id(strefa4_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 4" && id(strefa4_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa4_hist).empty() ? "" : " | " + id(strefa4_hist)); if (h.size() > 110) h.resize(110); id(strefa4_hist) = h; id(strefa4_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 4: nazwa ze sterownika: %s", n.name.c_str()); id(strefa4_nazwa).publish_state(n.name); } } break;
-                case 1129: { id(strefa5_ikona) = n.icon; id(strefa5_nazwa_ok) = true; std::string old = id(strefa5_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 5" && id(strefa5_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa5_hist).empty() ? "" : " | " + id(strefa5_hist)); if (h.size() > 110) h.resize(110); id(strefa5_hist) = h; id(strefa5_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 5: nazwa ze sterownika: %s", n.name.c_str()); id(strefa5_nazwa).publish_state(n.name); } } break;
+                case 1109: { id(strefa1_ikona) = n.icon; id(strefa1_ikona_sel).publish_state(techrs::icon_label(n.icon)); id(strefa1_ikona_ha).publish_state(techrs::icon_mdi(n.icon)); id(strefa1_nazwa_ok) = true; std::string old = id(strefa1_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 1" && id(strefa1_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa1_hist).empty() ? "" : " | " + id(strefa1_hist)); if (h.size() > 110) h.resize(110); id(strefa1_hist) = h; id(strefa1_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 1: nazwa ze sterownika: %s", n.name.c_str()); id(strefa1_nazwa).publish_state(n.name); } } break;
+                case 1114: { id(strefa2_ikona) = n.icon; id(strefa2_ikona_sel).publish_state(techrs::icon_label(n.icon)); id(strefa2_ikona_ha).publish_state(techrs::icon_mdi(n.icon)); id(strefa2_nazwa_ok) = true; std::string old = id(strefa2_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 2" && id(strefa2_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa2_hist).empty() ? "" : " | " + id(strefa2_hist)); if (h.size() > 110) h.resize(110); id(strefa2_hist) = h; id(strefa2_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 2: nazwa ze sterownika: %s", n.name.c_str()); id(strefa2_nazwa).publish_state(n.name); } } break;
+                case 1119: { id(strefa3_ikona) = n.icon; id(strefa3_ikona_sel).publish_state(techrs::icon_label(n.icon)); id(strefa3_ikona_ha).publish_state(techrs::icon_mdi(n.icon)); id(strefa3_nazwa_ok) = true; std::string old = id(strefa3_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 3" && id(strefa3_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa3_hist).empty() ? "" : " | " + id(strefa3_hist)); if (h.size() > 110) h.resize(110); id(strefa3_hist) = h; id(strefa3_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 3: nazwa ze sterownika: %s", n.name.c_str()); id(strefa3_nazwa).publish_state(n.name); } } break;
+                case 1124: { id(strefa4_ikona) = n.icon; id(strefa4_ikona_sel).publish_state(techrs::icon_label(n.icon)); id(strefa4_ikona_ha).publish_state(techrs::icon_mdi(n.icon)); id(strefa4_nazwa_ok) = true; std::string old = id(strefa4_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 4" && id(strefa4_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa4_hist).empty() ? "" : " | " + id(strefa4_hist)); if (h.size() > 110) h.resize(110); id(strefa4_hist) = h; id(strefa4_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 4: nazwa ze sterownika: %s", n.name.c_str()); id(strefa4_nazwa).publish_state(n.name); } } break;
+                case 1129: { id(strefa5_ikona) = n.icon; id(strefa5_ikona_sel).publish_state(techrs::icon_label(n.icon)); id(strefa5_ikona_ha).publish_state(techrs::icon_mdi(n.icon)); id(strefa5_nazwa_ok) = true; std::string old = id(strefa5_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 5" && id(strefa5_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa5_hist).empty() ? "" : " | " + id(strefa5_hist)); if (h.size() > 110) h.resize(110); id(strefa5_hist) = h; id(strefa5_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 5: nazwa ze sterownika: %s", n.name.c_str()); id(strefa5_nazwa).publish_state(n.name); } } break;
                 default: break;
               }
             }

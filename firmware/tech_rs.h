@@ -121,6 +121,17 @@ inline std::vector<ModeRec> parse_modes(const std::string &text) {
   }
   return out;
 }
+// Ikona strefy (pole "ikona" rekordu 200 i komendy nazwy) - numeracja z portalu eModul [P]:
+// 0 salon, 1 lazienka, 2 kuchnia, 3 pokoj dzieciecy, 4 sypialnia, 5 garderoba, 6 korytarz, 7 garaz.
+inline const char *icon_label(int i) {
+  static const char *L[8] = {"0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"};
+  return (i >= 0 && i < 8) ? L[i] : "";
+}
+// Odpowiednik w Home Assistant (Material Design Icons)
+inline const char *icon_mdi(int i) {
+  static const char *M[8] = {"mdi:sofa", "mdi:shower", "mdi:silverware-fork-knife", "mdi:teddy-bear", "mdi:bed", "mdi:wardrobe", "mdi:coat-rack", "mdi:garage"};
+  return (i >= 0 && i < 8) ? M[i] : "mdi:home-thermometer";
+}
 // Komenda nazwy strefy: "<X|1.2.13|idStrefy+1,NAZWA_HEX,ikona>" (nazwa UTF-8, dowolna dlugosc - sprawdzone do 36 znakow)
 inline std::string zone_name_text(int zone_id, const std::string &name, int icon) {
   std::string h; char b[4];

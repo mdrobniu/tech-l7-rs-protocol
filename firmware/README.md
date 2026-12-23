@@ -73,3 +73,20 @@ esphome compile tech-l7.yaml
   odpowiada w tym samym formacie własnym losowym 5-cyfrowym kodem, pamiętanym we flash i losowanym od nowa po wykryciu
   innego sterownika (czujnik „Kod rejestracji (lokalny)"). To nie jest rejestracja w chmurze. Sprawdzony testem
   tylko format; nie uruchamiane na sprzęcie.
+
+## Zone icons / Ikony stref
+
+The icon is the last field of record 200 and of the name command. Numbering taken from the vendor portal.
+Firmware: select "Strefa N ikona" (changes only after the controller confirms) and text sensor "Strefa N ikona HA"
+with a suggested Home Assistant icon. Compiled, not run on hardware.
+
+| No. | Portal name | EN | PL | Home Assistant |
+|---|---|---|---|---|
+| 0 | living_room | living room | salon | mdi:sofa |
+| 1 | bathroom | bathroom | łazienka | mdi:shower |
+| 2 | kitchen | kitchen | kuchnia | mdi:silverware-fork-knife |
+| 3 | children | children's room | pokój dziecięcy | mdi:teddy-bear |
+| 4 | bedroom | bedroom | sypialnia | mdi:bed |
+| 5 | wardrobe | wardrobe | garderoba | mdi:wardrobe |
+| 6 | corridor | corridor | korytarz | mdi:coat-rack |
+| 7 | garage | garage | garaż | mdi:garage |
