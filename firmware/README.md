@@ -19,7 +19,7 @@ esphome compile tech-l7.yaml
 | `tech_link.h` | link layer and module emulation | warstwa łącza i emulacja modułu |
 | `tech_link_task.h` | FreeRTOS task answering the controller within milliseconds | zadanie FreeRTOS odpowiadające sterownikowi w milisekundy |
 | `tech_dbg_net.h` | raw frame log over TCP (port 6638) | surowy log ramek po TCP (port 6638) |
-| `test_link.cpp`, `test_framer.cpp` | host-side tests against a recorded log | testy na komputerze względem nagranego logu |
+| `test_link.cpp`, `test_framer.cpp`, `test_start.cpp` | host-side tests against a recorded log | testy na komputerze względem nagranego logu |
 
 ## Before you build / Zanim zbudujesz
 

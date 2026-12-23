@@ -19,7 +19,7 @@ int main(int argc, char **argv) {
     if (n == 1 && buf[0] != 0x02) { buf.clear(); continue; }
     if (n == 2 && buf[1] != 0x26) { buf.clear(); if (c == 0x02) buf.push_back(0x02); continue; }
     if (n > 400) { buf.clear(); continue; }
-    if (n < 24 || buf[n - 4] != 0x02 || buf[n - 3] != 0x18 || (n % 4) != 0) continue;
+    if (n < 20 || buf[n - 4] != 0x02 || buf[n - 3] != 0x18 || (n % 4) != 0) continue;
     if (techlink::crc16(buf.data(), n - 4) != (uint16_t) ((buf[n - 2] << 8) | buf[n - 1])) continue;
     got++; buf.clear();
   }

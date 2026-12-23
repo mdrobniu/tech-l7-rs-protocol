@@ -98,6 +98,27 @@ class Slave {
     return build(r_short, r_ack, r_cnt, r_flag, out);
   }
 
+  // Sterownik bez modulu wysyla co 3,0 s krotka sonde `02 26 ff f4 04 00 00 06 17 88 00 02 03 02 00 00` (rozdz. 25.23).
+  static bool is_probe(const uint8_t *f, size_t n) {
+    static const uint8_t P[] = {0x02, 0x26, 0xff, 0xf4, 0x04, 0x00, 0x00, 0x06, 0x17, 0x88, 0x00, 0x02, 0x03, 0x02, 0x00, 0x00};
+    if (n != sizeof(P)) return false;
+    for (size_t i = 0; i < n; i++) if (f[i] != P[i]) return false;
+    return true;
+  }
+  // Poczatek lacznosci: modul wysyla ramke powitalna (zapowiedz wiadomosci typu 01 o dlugosci 1, z adresem 04 00 00 i bez
+  // naglowka), sterownik odpowiada zgoda, modul wysyla 1 bajt `00`, a zaraz potem wiadomosc binarna z opisem modulu (cfg).
+  // Kolejka i stan sa zerowane - po starcie sterownik sam wysyla <INIT|6|1|> i pelny zrzut.
+  std::vector<uint8_t> restart(const std::vector<uint8_t> &cfg) {
+    q_.clear(); rx_.clear(); rx_buf_.clear();
+    if (!cfg.empty()) q_.push_back({TYPE_BIN, cfg});
+    tx_ = {0x01, {0x00}}; sent_ = 0; st_ = ANN; restarts++;
+    std::vector<uint8_t> f = {0x02, 0x26, 0xff, 0xf4, 0x04, 0x00, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x00, 0x01, 0x00, 0x01};
+    uint16_t c = crc16(f.data(), f.size());
+    f.push_back(0x02); f.push_back(0x18); f.push_back(c >> 8); f.push_back(c & 0xff);
+    return f;
+  }
+  uint32_t restarts = 0;
+
   // Przerwanie nadawania w toku (np. brak zgody sterownika przez dluzszy czas) - wiadomosc wraca na poczatek kolejki.
   void abort_tx() { if (st_ != IDLE) { q_.push_front(tx_); st_ = IDLE; } }
 
@@ -144,10 +165,35 @@ class ModuleEmu {
   bool send_acks = true, send_id = true;
   std::vector<uint8_t> id_payload = {0x06, 0x2b, 0x00, TECH_MODULE_ID_TAIL[0], TECH_MODULE_ID_TAIL[1], TECH_MODULE_ID_TAIL[2], TECH_MODULE_ID_TAIL[3]};
   uint32_t acks_sent = 0, ids_sent = 0;
+  // Opis modulu wysylany po powitaniu: lista pol [dlugosc][znacznik][00][wartosc] (rozdz. 25.23). Ustawic przed startem.
+  std::vector<uint8_t> hello_cfg;
+  // Zbudowanie opisu jak w ST-505: wersja 4.0.3, MAC, model 505, 4 znaki identyfikatora, adresy IP (kazdy 4 bajty).
+  void set_hello(const uint8_t mac[6], const char id_tail[4], const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4], const uint8_t dns[4]) {
+    std::vector<uint8_t> v = {0x04, 0x15, 0x00, 0x03, 0x40,
+                              0x0a, 0x14, 0x00, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], 0x00, 0x00,
+                              0x06, 0x28, 0x00, 0x06, 0x00, 0x00, 0x00,
+                              0x0a, 0x16, 0x00, 0, 0, 0, 0, 0, 0, 0, 0,
+                              0x06, 0x2a, 0x00, 0xf9, 0x01, 0x00, 0x00,
+                              0x03, 0x1e, 0x00, 0x01,
+                              0x06, 0x2b, 0x00, (uint8_t) id_tail[0], (uint8_t) id_tail[1], (uint8_t) id_tail[2], (uint8_t) id_tail[3],
+                              0x03, 0x01, 0x00, 0x00,
+                              0x06, 0x02, 0x00, ip[0], ip[1], ip[2], ip[3],
+                              0x06, 0x03, 0x00, mask[0], mask[1], mask[2], mask[3],
+                              0x06, 0x04, 0x00, gw[0], gw[1], gw[2], gw[3],
+                              0x06, 0x05, 0x00, dns[0], dns[1], dns[2], dns[3],
+                              0x03, 0x0a, 0x00, 0x01};
+    hello_cfg = v;
+    id_payload = {0x06, 0x2b, 0x00, (uint8_t) id_tail[0], (uint8_t) id_tail[1], (uint8_t) id_tail[2], (uint8_t) id_tail[3]};
+  }
+  uint32_t hellos_sent = 0;
   std::deque<Msg> inbox;     // wiadomosci sterownika dla aplikacji
 
   // Wolac dla kazdej poprawnej ramki sterownika; now = czas w ms. Zwraca ramke do wyslania.
   std::vector<uint8_t> on_frame(const uint8_t *f, size_t n, uint32_t now) {
+    if (Slave::is_probe(f, n)) {       // sterownik nie ma polaczenia z modulem - zaczynamy od powitania
+      started_ = true; last_id_ = now; last_ack_ = now - ack_spacing_ms; acks_due_ = 0; hellos_sent++;
+      return link.restart(hello_cfg);
+    }
     if (!started_) { started_ = true; last_id_ = now; last_ack_ = now - ack_spacing_ms; }
     if (send_id && now - last_id_ >= id_period_ms) { link.queue(TYPE_BIN, id_payload); last_id_ += id_period_ms; if (now - last_id_ >= id_period_ms) last_id_ = now; ids_sent++; }
     if (send_acks && acks_due_ > 0 && now - last_ack_ >= ack_spacing_ms) {

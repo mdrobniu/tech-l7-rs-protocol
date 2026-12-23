@@ -146,6 +146,36 @@ replies byte for byte on a 6-hour recording; the 30 differences lie in the windo
 - A module replacement that sends no acknowledgements will most likely get one message and nothing more. [H]
 - Not measured: after what time the controller retries or drops an unacknowledged message. [?]
 
+### 4.2. Link start-up (recorded during a module restart) [C] 1 start
+**The controller without a module** stops polling every 67 ms and sends a short probe every **3.0 s** (13 frames,
+gaps 3001–3009 ms): `02 26 FF F4 04 00 00 06 17 88 00 02 03 02 00 00` + `02 18` + CRC.
+
+**Hello** (reproduced by the automaton byte for byte, 54/54 exchanges):
+1. Module: `02 26 FF F4 04 00 00 08 01 01 00 00 00 01 00 01` — announce of a message of type `01` and length 1, with
+   address `04 00 00` and no header. In the recording, 291 ms after a probe.
+2. Controller: a normal frame with the accept header. Module: DATA = one byte `00`. Controller: acknowledge. Module: END.
+3. Module: a binary message (type 50, 88 bytes) with the **module description** — a list of fields
+   `[length][tag][00][value]`.
+4. Controller after 0.3 s: `<INIT|6|1|>`, then on its own (no `<PW>`) the full dump. The first `MI`, `LISTWY` and `SU`
+   messages carry the flag `|1|` instead of `|0|`.
+5. Module after about 4 s: the time field with the current time; the identifier every 10 s from the start.
+
+| Description field | Value | Meaning |
+|---|---|---|
+| `04 15 00 03 40` | `03 40` | module version 4.0.3 (shown by the controller) |
+| `0A 14 00` + 6 B + `00 00` | MAC address | |
+| `06 28 00 06 00 00 00` | 6 | [?] |
+| `0A 16 00` + 8 B | time (zeros at start) | same field as the hourly time frame |
+| `06 2A 00 F9 01 00 00` | 505 | model ST-505 |
+| `03 1E 00 01` | 1 | same field as the acknowledgement |
+| `06 2B 00` + 4 characters | identifier tail | same as the 10 s frame |
+| `03 01 00 00` | 0 | same as the controller's binary message from the "Internet module" menu [?] |
+| `06 02 00`, `06 03 00`, `06 04 00`, `06 05 00` + 4 B | module IP, mask, gateway, DNS | |
+| `03 0A 00 01` | 1 | [?] |
+
+All binary messages are therefore fields of the same list; the periodic frames of section 4 are single fields.
+Not known: whether the hello must come about 290 ms after a probe, and whether the controller checks version and model. [?]
+
 ---
 
 ## 5. Controller messages (B2)
@@ -311,7 +341,7 @@ man-in-the-middle arrangement (the board between the controller and the original
 
 | No. | Question | How to settle it |
 |---|---|---|
-| 1 | Link start-up after powering the module / controller; where the controller gets "module version 4.0.3" from | manual power-cycle tests |
+| 1 | Link start-up after powering the **controller** (start-up after a module restart is described in 4.2) | manual power-cycle tests |
 | 2 | Controller behaviour with no module replies and no acknowledgements (timing, retries, alarm) | unplugging the module, Stage B |
 | 3 | Whether the controller checks the 4-character module identifier | Stage B (different value / omitted) |
 | 4 | Controller reaction to an out-of-range value | Stage B (transmitting from the board) |

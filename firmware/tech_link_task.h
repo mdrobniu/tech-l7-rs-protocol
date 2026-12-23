@@ -25,6 +25,12 @@ class LinkTask {
     mtx_ = xSemaphoreCreateMutex();
     ser_ = new HardwareSerial(uart_num);
     rx_pin_ = rx_pin; tx_pin_ = tx_pin;
+    if (emu_.hello_cfg.empty()) {     // opis modulu wysylany sterownikowi po powitaniu (wersja, MAC, model, identyfikator, siec)
+      uint64_t m = ESP.getEfuseMac(); uint8_t mac[6]; for (int i = 0; i < 6; i++) mac[i] = (uint8_t) (m >> (8 * i));
+      const uint8_t zero[4] = {0, 0, 0, 0}, mask[4] = {255, 255, 255, 0};
+      char tail[4] = {(char) emu_.id_payload[3], (char) emu_.id_payload[4], (char) emu_.id_payload[5], (char) emu_.id_payload[6]};
+      emu_.set_hello(mac, tail, zero, mask, zero, zero);
+    }
     open_uart();
     xTaskCreatePinnedToCore(&LinkTask::run_, "techlink", 6144, this, 18, nullptr, 1);
   }
@@ -66,9 +72,9 @@ class LinkTask {
     for (;;) {
       int c = ser_->read();
       if (c < 0) {
-        // 3 s bez poprawnej ramki (sterownik nadaje co 67 ms): odbiornik mogl utknac po zakloceniu linii - uruchamiamy go od nowa
+        // 10 s bez poprawnej ramki (sterownik nadaje co 67 ms, a bez modulu sonde co 3 s): odbiornik mogl utknac po zakloceniu linii - uruchamiamy go od nowa
         uint32_t t = millis();
-        if (t - last_ok_ms_ > 3000 && t - last_reinit_ms_ > 3000) {
+        if (t - last_ok_ms_ > 10000 && t - last_reinit_ms_ > 10000) {
           last_reinit_ms_ = t; buf.clear(); reinit_uart(); lock(); st_.uart_reinits++; unlock();
         }
         vTaskDelay(1); continue;
@@ -83,7 +89,7 @@ class LinkTask {
       if (n == 2 && buf[1] != 0x26) { buf.clear(); if (c == 0x02) buf.push_back(0x02); continue; }
       if (n > 400) { buf.clear(); continue; }
       // koniec ramki: ... 02 18 CRC_hi CRC_lo, przy czym dlugosc przed 02 18 jest wielokrotnoscia 4
-      if (n < 24 || buf[n - 4] != 0x02 || buf[n - 3] != 0x18 || (n % 4) != 0) continue;
+      if (n < 20 || buf[n - 4] != 0x02 || buf[n - 3] != 0x18 || (n % 4) != 0) continue;
       uint16_t crc = crc16(buf.data(), n - 4);
       if (crc != (uint16_t) ((buf[n - 2] << 8) | buf[n - 1])) continue;      // 02 18 w srodku danych - czytamy dalej
       uint32_t t_end = micros();
@@ -93,6 +99,7 @@ class LinkTask {
       if (st_.frames && now_ms - st_.last_frame_ms > 1500) {     // sterownik milczal (restart, wyjety kabel): zaczynamy od nowa
         emu_.link.abort_tx(); st_.link_restarts++; live_frames_ = 0; if (enabled_) need_sync_ = true;
       }
+      if (Slave::is_probe(buf.data(), n - 4)) need_sync_ = false;   // po powitaniu sterownik sam wysyla INIT i pelny zrzut - <PW> zbedne
       live_frames_++;
       if (enabled_ && need_sync_ && live_frames_ > 45) { emu_.link.queue_text("<PW>"); need_sync_ = false; st_.syncs_sent++; }
       st_.frames++; st_.last_frame_ms = now_ms;

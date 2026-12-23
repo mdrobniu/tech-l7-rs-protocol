@@ -143,6 +143,35 @@ bajt w bajt na 6-godzinnym nagraniu; 30 różnic leży w oknach utraty odbioru B
 - Zamiennik modułu, który nie wysyła potwierdzeń, dostanie najpewniej jedną wiadomość i nic więcej. [H]
 - Nie zmierzono, po jakim czasie sterownik ponawia lub porzuca niepotwierdzoną wiadomość. [?]
 
+### 4.2. Start łączności (nagrany przy restarcie modułu) [P] 1 start
+**Sterownik bez modułu** przestaje odpytywać co 67 ms i co **3,0 s** wysyła krótką sondę (13 ramek, odstępy 3001–3009 ms):
+`02 26 FF F4 04 00 00 06 17 88 00 02 03 02 00 00` + `02 18` + CRC.
+
+**Powitanie** (odtworzone przez automat bajt w bajt, 54/54 wymian):
+1. Moduł: `02 26 FF F4 04 00 00 08 01 01 00 00 00 01 00 01` — zapowiedź wiadomości typu `01` o długości 1, z adresem
+   `04 00 00` i bez nagłówka. W nagraniu 291 ms po sondzie.
+2. Sterownik: zwykła ramka ze zgodą. Moduł: DANE = jeden bajt `00`. Sterownik: potwierdzenie. Moduł: KONIEC.
+3. Moduł: wiadomość binarna (typ 50, 88 bajtów) z **opisem modułu** — lista pól `[długość][znacznik][00][wartość]`.
+4. Sterownik po 0,3 s: `<INIT|6|1|>`, a potem sam (bez `<PW>`) pełny zrzut. Pierwsze wiadomości `MI`, `LISTWY`, `SU`
+   mają flagę `|1|` zamiast `|0|`.
+5. Moduł po ok. 4 s: pole czasu z aktualnym czasem; identyfikator co 10 s od startu.
+
+| Pole opisu | Wartość | Znaczenie |
+|---|---|---|
+| `04 15 00 03 40` | `03 40` | wersja modułu 4.0.3 (tę pokazuje listwa) |
+| `0A 14 00` + 6 B + `00 00` | adres MAC | |
+| `06 28 00 06 00 00 00` | 6 | [?] |
+| `0A 16 00` + 8 B | czas (przy starcie zera) | to samo pole co godzinna ramka czasu |
+| `06 2A 00 F9 01 00 00` | 505 | model ST-505 |
+| `03 1E 00 01` | 1 | to samo pole co potwierdzenie |
+| `06 2B 00` + 4 znaki | końcówka identyfikatora | to samo co ramka co 10 s |
+| `03 01 00 00` | 0 | to samo co binarna wiadomość sterownika z menu „Moduł internetowy" [?] |
+| `06 02 00`, `06 03 00`, `06 04 00`, `06 05 00` + 4 B | IP, maska, brama, DNS modułu | |
+| `03 0A 00 01` | 1 | [?] |
+
+Wszystkie wiadomości binarne są więc polami tej samej listy; ramki okresowe z rozdziału 4 to pojedyncze pola.
+Nie wiadomo, czy powitanie musi przyjść ok. 290 ms po sondzie, ani czy sterownik sprawdza wersję i model. [?]
+
 ---
 
 ## 5. Wiadomości sterownika (B2)
@@ -308,7 +337,7 @@ Wniosek: Olimex nie może udawać modułu wobec chmury. Chmurę da się zachowa�
 
 | Nr | Pytanie | Jak to rozstrzygnąć |
 |---|---|---|
-| 1 | Początek łączności po włączeniu modułu / sterownika; skąd sterownik zna „wersję modułu 4.0.3" | testy ręczne S1–S4 |
+| 1 | Początek łączności po włączeniu **sterownika** (start po restarcie modułu jest opisany w 4.2) | testy ręczne S3–S4 |
 | 2 | Zachowanie sterownika bez odpowiedzi modułu i bez potwierdzeń (czasy, ponowienia, alarm) | test S2, Etap B |
 | 3 | Czy sterownik sprawdza 4-znakowy identyfikator modułu | Etap B (inna wartość / pominięcie) |
 | 4 | Reakcja sterownika na wartość spoza zakresu | Etap B (nadawanie z Olimexa) |
