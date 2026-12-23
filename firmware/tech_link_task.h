@@ -15,7 +15,7 @@ namespace techlink {
 // Ramka do podgladu (tryb debug): line 2 = odebrana od sterownika (B2), 3 = nasza odpowiedz (B3); bez koncowki 02 18 CRC
 struct DbgFrame { uint8_t line; uint32_t us; std::vector<uint8_t> f; };
 
-struct LinkStats { uint32_t frames = 0, crc_bad = 0, replies = 0, last_frame_ms = 0, max_reply_us = 0, dbg_dropped = 0, times_sent = 0, syncs_sent = 0, link_restarts = 0; };
+struct LinkStats { uint32_t frames = 0, crc_bad = 0, replies = 0, last_frame_ms = 0, max_reply_us = 0, dbg_dropped = 0, times_sent = 0, syncs_sent = 0, resyncs = 0, uart_reinits = 0, link_restarts = 0; };
 
 class LinkTask {
  public:
@@ -24,11 +24,8 @@ class LinkTask {
     delay_ms_ = reply_delay_ms;
     mtx_ = xSemaphoreCreateMutex();
     ser_ = new HardwareSerial(uart_num);
-    ser_->setRxBufferSize(1024);
-    ser_->begin(9600, SERIAL_8N1, rx_pin, tx_pin);
-    ser_->setRxInvert(true);          // B2 ma odwrocona polaryzacje; TX odwraca tranzystor NPN
-    ser_->setRxFIFOFull(1);           // przerwanie po kazdym bajcie - bez czekania na zapelnienie kolejki
-    ser_->setRxTimeout(1);
+    rx_pin_ = rx_pin; tx_pin_ = tx_pin;
+    open_uart();
     xTaskCreatePinnedToCore(&LinkTask::run_, "techlink", 6144, this, 18, nullptr, 1);
   }
   // false = tylko nasluch, nic nie nadaje. Po wlaczeniu (i po kazdym powrocie sterownika po ciszy) wysylamy <PW>,
@@ -52,6 +49,15 @@ class LinkTask {
   ModuleEmu &emu() { return emu_; }                   // ustawienia (send_acks, send_id...) zmieniac przed begin()
 
  private:
+  void open_uart() {
+    ser_->setRxBufferSize(1024);
+    ser_->begin(9600, SERIAL_8N1, rx_pin_, tx_pin_);
+    ser_->setRxInvert(true);          // B2 ma odwrocona polaryzacje; TX odwraca tranzystor NPN
+    ser_->setRxFIFOFull(1);           // przerwanie po kazdym bajcie - bez czekania na zapelnienie kolejki
+    ser_->setRxTimeout(1);
+  }
+  void reinit_uart() { ser_->end(); open_uart(); }
+  int rx_pin_ = -1, tx_pin_ = -1; uint32_t last_ok_ms_ = 0, last_reinit_ms_ = 0;
   static void run_(void *p) { ((LinkTask *) p)->run(); }
   void lock() { xSemaphoreTake(mtx_, portMAX_DELAY); }
   void unlock() { xSemaphoreGive(mtx_); }
@@ -59,9 +65,20 @@ class LinkTask {
     std::vector<uint8_t> buf; buf.reserve(256);
     for (;;) {
       int c = ser_->read();
-      if (c < 0) { vTaskDelay(1); continue; }
+      if (c < 0) {
+        // 3 s bez poprawnej ramki (sterownik nadaje co 67 ms): odbiornik mogl utknac po zakloceniu linii - uruchamiamy go od nowa
+        uint32_t t = millis();
+        if (t - last_ok_ms_ > 3000 && t - last_reinit_ms_ > 3000) {
+          last_reinit_ms_ = t; buf.clear(); reinit_uart(); lock(); st_.uart_reinits++; unlock();
+        }
+        vTaskDelay(1); continue;
+      }
       buf.push_back((uint8_t) c);
       size_t n = buf.size();
+      // naglowek 02 26 FF F4 w srodku bufora = poprzednia ramka uszkodzona; zaczynamy od niego (strata 1-2 ramek zamiast 1 s)
+      if (n > 4 && buf[n - 4] == 0x02 && buf[n - 3] == 0x26 && buf[n - 2] == 0xFF && buf[n - 1] == 0xF4) {
+        buf.erase(buf.begin(), buf.end() - 4); lock(); st_.resyncs++; unlock(); continue;
+      }
       if (n == 1 && buf[0] != 0x02) { buf.clear(); continue; }
       if (n == 2 && buf[1] != 0x26) { buf.clear(); if (c == 0x02) buf.push_back(0x02); continue; }
       if (n > 400) { buf.clear(); continue; }
@@ -70,6 +87,7 @@ class LinkTask {
       uint16_t crc = crc16(buf.data(), n - 4);
       if (crc != (uint16_t) ((buf[n - 2] << 8) | buf[n - 1])) continue;      // 02 18 w srodku danych - czytamy dalej
       uint32_t t_end = micros();
+      last_ok_ms_ = millis();
       lock();
       uint32_t now_ms = millis();
       if (st_.frames && now_ms - st_.last_frame_ms > 1500) {     // sterownik milczal (restart, wyjety kabel): zaczynamy od nowa

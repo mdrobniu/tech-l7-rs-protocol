@@ -15,6 +15,7 @@ int main(int argc, char **argv) {
   std::vector<uint8_t> buf; long got = 0;
   for (uint8_t c : stream) {
     buf.push_back(c); size_t n = buf.size();
+    if (n > 4 && buf[n - 4] == 0x02 && buf[n - 3] == 0x26 && buf[n - 2] == 0xFF && buf[n - 1] == 0xF4) { buf.erase(buf.begin(), buf.end() - 4); continue; }
     if (n == 1 && buf[0] != 0x02) { buf.clear(); continue; }
     if (n == 2 && buf[1] != 0x26) { buf.clear(); if (c == 0x02) buf.push_back(0x02); continue; }
     if (n > 400) { buf.clear(); continue; }

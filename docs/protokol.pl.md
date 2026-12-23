@@ -44,6 +44,13 @@ na każdej linii). To nie jest RS-485 ani protokół SBUS regulatorów pokojowyc
 - **Punkt odniesienia w Etapie B [?].** Po wyjęciu modułu znika minus elektrolitu. Nie wiadomo, względem czego
   sterownik nadaje B2 i czyta B3; trzeba znaleźć odniesienie po stronie sterownika.
 
+### 1.3. Odporność parsera (znalezione 2026-12-23)
+Parser ramek, który sprawdza tylko CRC całego bufora, gubi synchronizację po jednej uszkodzonej lub uciętej ramce:
+kolejne dobre ramki doklejają się do uszkodzonej i CRC nigdy się nie zgadza. Zmierzone na prawdziwym ruchu: średnio
+3100 z 6000 ramek utraconych po jednym złym bajcie. Nagłówek `02 26 FF F4` nie występuje wewnątrz poprawnej ramki
+(sprawdzone na 100 tys. ramek), więc parser musi zaczynać od niego na nowo; strata spada do 1–2 ramek. „Okna bez
+odbioru B3" opisane wyżej to najpewniej ten błąd, a nie długi zanik sygnału (do potwierdzenia).
+
 ---
 
 ## 2. Ramka

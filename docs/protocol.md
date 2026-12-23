@@ -47,6 +47,13 @@ each line). This is neither RS-485 nor the SBUS protocol used by TECH room regul
 - **Reference point in Stage B [?].** Once the module is removed, the capacitor minus is gone. It is not known what
   the controller references B2 and B3 to; a reference on the controller side has to be found.
 
+### 1.3. Parser robustness (found 2026-12-23)
+A frame parser that only checks the CRC of its whole buffer loses synchronisation after a single corrupted or truncated
+frame: later good frames are appended to the damaged one and the CRC never matches. Measured on real traffic: an average
+of 3,100 of 6,000 frames lost after one bad byte. The header `02 26 FF F4` never occurs inside a valid frame (checked on
+100,000 frames), so a parser must restart on it; this cuts the loss to 1–2 frames. The "windows with no B3 reception"
+above are most likely this bug rather than a long loss of signal (to be confirmed).
+
 ---
 
 ## 2. Frame
