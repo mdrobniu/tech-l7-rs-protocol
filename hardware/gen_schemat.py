@@ -97,14 +97,14 @@ def stage_b(kolory):
     s = base('ETAP B – ZAMIANA MODUŁU  (moduł odłączony, Olimex czyta i nadaje)', '#b05a00', 'RJ12 sterownika L-7',
              [(Y12, '+12 V (T1/B1)', k('brak w kablu 3-żyłowym'), C_12), (YB2, 'B2', k('zielony') or 'sterownik → Olimex', C_B2),
               (YB3, 'B3', k('niebieski') or 'Olimex → sterownik', C_B3), (YG, 'masa (T2/T3)', k('pomarańczowy'), C_GND)],
-             [(Y33, '+3,3 V', 'EXT1 pin 2', C_33), (YB2, 'GPIO32', 'odbiór B2', '#111'), (YB3, 'GPIO33', 'podgląd B3', '#111'),
+             [(YB2, 'GPIO32', 'odbiór B2', '#111'), (YB3, 'GPIO33', 'podgląd B3', '#111'),
               (YTX, 'GPIO4', 'nadawanie, EXT1 pin 9', C_TX), (YG, 'GND', 'EXT1 pin 3', '#111')])
     s.line(XL, Y12, 232, Y12, C_12); s.line(226, Y12 - 7, 240, Y12 + 7, C_12, 3); s.line(226, Y12 + 7, 240, Y12 - 7, C_12, 3)
     s.text(250, Y12 + 4, 'NIE PODŁĄCZAĆ', 12, C_12, 'start', True)
     common_rx(s)
-    # R1: podciaganie B2 do +3,3 V
-    s.line(XR1, Y33, XR, Y33, C_33); s.line(XR1, Y33, XR1, 150, C_33); s.res_v(XR1, 150, 'R1  10 k', 'left'); s.line(XR1, 190, XR1, YB2, C_B2)
-    s.dot(XR1, YB2, C_B2)
+    # R1: sciaganie B2 do masy (sterownik podaje napiecie przy nadawaniu, w spoczynku linia ma byc przy 0 V)
+    s.dot(XR1, YB2, C_B2); s.line(XR1, YB2, XR1, 224, C_B2); s.res_v(XR1, 224, 'R1  10 k', 'left'); s.line(XR1, 264, XR1, 278, C_GND); s.gnd(XR1, 278)
+    s.text(XR1 + 20, 290, 'masa', 10.5, C_GND)
     # T1: kolektor do B3, emiter do masy, baza przez R3 z GPIO4, R4 baza-masa
     s.dot(XC, YB3, C_B3); s.line(XC, YB3, XC, 408, C_B3); s.line(XC, 408, XBAR, 422, C_B3)
     s.line(XBAR, 412, XBAR, 448, '#111', 4)
@@ -115,10 +115,10 @@ def stage_b(kolory):
     s.dot(XB, YTX, C_TX); s.line(XB, YTX, XB, 446, C_TX); s.res_v(XB, 446, 'R4  100 k'); s.line(XB, 486, XB, YG, C_GND); s.dot(XB, YG, C_GND)
     s.text(XC - 8, 396, 'C', 11, '#111', 'end', True); s.text(XC - 8, 472, 'E', 11, '#111', 'end', True); s.text(XBAR + 22, 424, 'B', 11, '#111', 'start', True)
     s.text(292, 426, 'T1  NPN', 12, '#111', 'end', True); s.text(292, 442, '2N5249', 11, '#111', 'end'); s.text(292, 456, 'lub 2N3904', 11, '#111', 'end')
-    notes(s, [('Dochodzi względem Etapu A: R1 (podciąganie B2 do +3,3 V) oraz nadajnik T1 z R3 i R4 na GPIO4.', '#b05a00', True),
+    notes(s, [('Dochodzi względem Etapu A: R1 (B2 do masy – NIE do +3,3 V) oraz nadajnik T1 z R3 i R4 na GPIO4.', '#b05a00', True),
               ('Nóżki TO-92: 2N3904 = E-B-C, 2N5249 (CDIL) = E-C-B. Sprawdź miernikiem przed lutowaniem.', C_12, True),
-              ('Masa: T2 lub T3 gniazda RJ12. Symbol z trzema kreskami pod R6 = ta sama masa.', '#111', False),
-              ('Przed włączeniem nadawania: B3 względem masy ok. 7,5–8 V. Blisko 0 V = T1 stale przewodzi, sprawdź połączenia.', '#111', False),
+              ('Masa: T2 lub T3 gniazda RJ12. Symbol z trzema kreskami pod R1 i R6 = ta sama masa.', '#111', False),
+              ('W spoczynku GPIO4 ma 3,3 V, T1 przewodzi i B3 jest przy masie (ok. 0,3 V). Bez Olimexa B3 ma ok. 7,5 V.', '#111', False),
               ('Nadawanie włączać dopiero, gdy moduł jest odłączony od linii.', '#111', False)])
     return s
 

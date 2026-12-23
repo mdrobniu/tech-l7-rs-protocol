@@ -49,7 +49,7 @@ Stage A parts stay. Added / Części z Etapu A zostają. Dochodzą:
 
 | Part / Część | EN | PL |
 |---|---|---|
-| R1 10 kΩ | pull-up on the B2 input to 3.3 V | podciągnięcie wejścia B2 do 3,3 V |
+| R1 10 kΩ | pull-down from B2 to ground (the controller drives the line high; a pull-up to 3.3 V blocks reception — measured) | B2 do masy (sterownik podaje stan wysoki; podciąganie do 3,3 V blokuje odbiór — zmierzone) |
 | T1 NPN (2N3904, BC547 or similar) | transmitter: emitter to ground, collector to B3 | nadajnik: emiter do masy, kolektor do B3 |
 | R3 10 kΩ | GPIO4 → base | GPIO4 → baza |
 | R4 100 kΩ | base → ground | baza → masa |
@@ -60,7 +60,7 @@ Open issues before Stage B / Otwarte sprawy przed Etapem B:
   Masa: T2/T3 gniazda RJ12 (zmierzone 0 V względem masy modułu; odbiór działa z masą płytki w tym punkcie).
 - TO-92 lead order differs between types: 2N3904 is E-B-C, 2N5249 (CDIL) is E-C-B. Check with a multimeter before soldering.
   Kolejność nóżek TO-92 zależy od typu: 2N3904 to E-B-C, 2N5249 (CDIL) to E-C-B. Sprawdź miernikiem przed lutowaniem.
-- Before enabling transmit, B3 against ground must read about 7.5-8 V; near 0 V means T1 conducts permanently.
-  Przed włączeniem nadawania B3 względem masy ma mieć ok. 7,5-8 V; blisko 0 V oznacza, że T1 stale przewodzi.
+- At idle GPIO4 is high, T1 conducts and B3 sits near ground (about 0.3 V); without the board B3 reads about 7.5 V. Transmit polarity not yet confirmed on hardware.
+  W spoczynku GPIO4 jest w stanie wysokim, T1 przewodzi i B3 jest przy masie (ok. 0,3 V); bez płytki B3 ma ok. 7,5 V. Polaryzacja nadawania nie jest jeszcze potwierdzona na sprzęcie.
 - Never enable transmit while the original module is plugged in (two transmitters on B3).
   Nigdy nie włączaj nadawania, gdy oryginalny moduł jest wpięty (dwa nadajniki na B3).

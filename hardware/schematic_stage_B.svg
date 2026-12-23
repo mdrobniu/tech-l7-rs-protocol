@@ -11,8 +11,6 @@
 <text x="44" y="311" font-size="13" fill="#c06000" text-anchor="start" font-weight="bold">B3</text>
 <text x="44" y="326" font-size="10.5" fill="#c06000" text-anchor="start">Olimex → sterownik</text>
 <text x="44" y="501" font-size="13" fill="#444" text-anchor="start" font-weight="bold">masa (T2/T3)</text>
-<text x="854" y="131" font-size="13" fill="#c0143c" text-anchor="start" font-weight="bold">+3,3 V</text>
-<text x="854" y="146" font-size="10.5" fill="#555" text-anchor="start">EXT1 pin 2</text>
 <text x="854" y="211" font-size="13" fill="#111" text-anchor="start" font-weight="bold">GPIO32</text>
 <text x="854" y="226" font-size="10.5" fill="#555" text-anchor="start">odbiór B2</text>
 <text x="854" y="311" font-size="13" fill="#111" text-anchor="start" font-weight="bold">GPIO33</text>
@@ -43,12 +41,15 @@
 <line x1="711" y1="393" x2="729" y2="393" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
 <line x1="716" y1="398" x2="724" y2="398" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
 <text x="740" y="400" font-size="10.5" fill="#444" text-anchor="start">masa</text>
-<line x1="450" y1="130" x2="840" y2="130" stroke="#c0143c" stroke-width="2.5" stroke-linecap="round"/>
-<line x1="450" y1="130" x2="450" y2="150" stroke="#c0143c" stroke-width="2.5" stroke-linecap="round"/>
-<rect x="440" y="150" width="20" height="40" rx="0" fill="#fff" stroke="#111" stroke-width="2"/>
-<text x="434" y="174" font-size="12" fill="#111" text-anchor="end" font-weight="bold">R1  10 k</text>
-<line x1="450" y1="190" x2="450" y2="210" stroke="#117a11" stroke-width="2.5" stroke-linecap="round"/>
 <circle cx="450" cy="210" r="4.5" fill="#117a11"/>
+<line x1="450" y1="210" x2="450" y2="224" stroke="#117a11" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="440" y="224" width="20" height="40" rx="0" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="434" y="248" font-size="12" fill="#111" text-anchor="end" font-weight="bold">R1  10 k</text>
+<line x1="450" y1="264" x2="450" y2="278" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="436" y1="278" x2="464" y2="278" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="441" y1="283" x2="459" y2="283" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="446" y1="288" x2="454" y2="288" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<text x="470" y="290" font-size="10.5" fill="#444" text-anchor="start">masa</text>
 <circle cx="330" cy="310" r="4.5" fill="#c06000"/>
 <line x1="330" y1="310" x2="330" y2="408" stroke="#c06000" stroke-width="2.5" stroke-linecap="round"/>
 <line x1="330" y1="408" x2="348" y2="422" stroke="#c06000" stroke-width="2.5" stroke-linecap="round"/>
@@ -75,9 +76,9 @@
 <text x="292" y="442" font-size="11" fill="#111" text-anchor="end">2N5249</text>
 <text x="292" y="456" font-size="11" fill="#111" text-anchor="end">lub 2N3904</text>
 <rect x="30" y="560" width="980" height="124" rx="8" fill="#fff" stroke="#bbb" stroke-width="1.5"/>
-<text x="46" y="584" font-size="12.5" fill="#b05a00" text-anchor="start" font-weight="bold">Dochodzi względem Etapu A: R1 (podciąganie B2 do +3,3 V) oraz nadajnik T1 z R3 i R4 na GPIO4.</text>
+<text x="46" y="584" font-size="12.5" fill="#b05a00" text-anchor="start" font-weight="bold">Dochodzi względem Etapu A: R1 (B2 do masy – NIE do +3,3 V) oraz nadajnik T1 z R3 i R4 na GPIO4.</text>
 <text x="46" y="606" font-size="12.5" fill="#c00" text-anchor="start" font-weight="bold">Nóżki TO-92: 2N3904 = E-B-C, 2N5249 (CDIL) = E-C-B. Sprawdź miernikiem przed lutowaniem.</text>
-<text x="46" y="628" font-size="12.5" fill="#111" text-anchor="start">Masa: T2 lub T3 gniazda RJ12. Symbol z trzema kreskami pod R6 = ta sama masa.</text>
-<text x="46" y="650" font-size="12.5" fill="#111" text-anchor="start">Przed włączeniem nadawania: B3 względem masy ok. 7,5–8 V. Blisko 0 V = T1 stale przewodzi, sprawdź połączenia.</text>
+<text x="46" y="628" font-size="12.5" fill="#111" text-anchor="start">Masa: T2 lub T3 gniazda RJ12. Symbol z trzema kreskami pod R1 i R6 = ta sama masa.</text>
+<text x="46" y="650" font-size="12.5" fill="#111" text-anchor="start">W spoczynku GPIO4 ma 3,3 V, T1 przewodzi i B3 jest przy masie (ok. 0,3 V). Bez Olimexa B3 ma ok. 7,5 V.</text>
 <text x="46" y="672" font-size="12.5" fill="#111" text-anchor="start">Nadawanie włączać dopiero, gdy moduł jest odłączony od linii.</text>
 </svg>
