@@ -725,9 +725,11 @@ select:
     options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
     set_action:
       - lambda: |-
-          if (!id(strefa1_nazwa_ok)) { ESP_LOGW("tech", "Strefa 1: ikona nie odebrana jeszcze ze sterownika"); return; }
           int i = x.empty() ? -1 : (x[0] - '0');
-          if (i < 0 || i > 7 || i == id(strefa1_ikona)) return;
+          if (i < 0 || i > 7) return;
+          if (id(nazwy_lokalne).state && !id(strefa1_nazwa_ok)) { id(strefa1_ikona) = i; id(strefa1_ikona_sel).publish_state(x); id(strefa1_ikona_ha).publish_state(techrs::icon_mdi(i)); return; }
+          if (!id(strefa1_nazwa_ok)) { ESP_LOGW("tech", "Strefa 1: ikona nie odebrana jeszcze ze sterownika"); return; }
+          if (i == id(strefa1_ikona)) return;
           id(wyslij_tekst).execute(techrs::zone_name_text(1109, id(strefa1_nazwa).state, i));
   # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
   - platform: template
@@ -738,9 +740,11 @@ select:
     options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
     set_action:
       - lambda: |-
-          if (!id(strefa2_nazwa_ok)) { ESP_LOGW("tech", "Strefa 2: ikona nie odebrana jeszcze ze sterownika"); return; }
           int i = x.empty() ? -1 : (x[0] - '0');
-          if (i < 0 || i > 7 || i == id(strefa2_ikona)) return;
+          if (i < 0 || i > 7) return;
+          if (id(nazwy_lokalne).state && !id(strefa2_nazwa_ok)) { id(strefa2_ikona) = i; id(strefa2_ikona_sel).publish_state(x); id(strefa2_ikona_ha).publish_state(techrs::icon_mdi(i)); return; }
+          if (!id(strefa2_nazwa_ok)) { ESP_LOGW("tech", "Strefa 2: ikona nie odebrana jeszcze ze sterownika"); return; }
+          if (i == id(strefa2_ikona)) return;
           id(wyslij_tekst).execute(techrs::zone_name_text(1114, id(strefa2_nazwa).state, i));
   # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
   - platform: template
@@ -751,9 +755,11 @@ select:
     options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
     set_action:
       - lambda: |-
-          if (!id(strefa3_nazwa_ok)) { ESP_LOGW("tech", "Strefa 3: ikona nie odebrana jeszcze ze sterownika"); return; }
           int i = x.empty() ? -1 : (x[0] - '0');
-          if (i < 0 || i > 7 || i == id(strefa3_ikona)) return;
+          if (i < 0 || i > 7) return;
+          if (id(nazwy_lokalne).state && !id(strefa3_nazwa_ok)) { id(strefa3_ikona) = i; id(strefa3_ikona_sel).publish_state(x); id(strefa3_ikona_ha).publish_state(techrs::icon_mdi(i)); return; }
+          if (!id(strefa3_nazwa_ok)) { ESP_LOGW("tech", "Strefa 3: ikona nie odebrana jeszcze ze sterownika"); return; }
+          if (i == id(strefa3_ikona)) return;
           id(wyslij_tekst).execute(techrs::zone_name_text(1119, id(strefa3_nazwa).state, i));
   # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
   - platform: template
@@ -764,9 +770,11 @@ select:
     options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
     set_action:
       - lambda: |-
-          if (!id(strefa4_nazwa_ok)) { ESP_LOGW("tech", "Strefa 4: ikona nie odebrana jeszcze ze sterownika"); return; }
           int i = x.empty() ? -1 : (x[0] - '0');
-          if (i < 0 || i > 7 || i == id(strefa4_ikona)) return;
+          if (i < 0 || i > 7) return;
+          if (id(nazwy_lokalne).state && !id(strefa4_nazwa_ok)) { id(strefa4_ikona) = i; id(strefa4_ikona_sel).publish_state(x); id(strefa4_ikona_ha).publish_state(techrs::icon_mdi(i)); return; }
+          if (!id(strefa4_nazwa_ok)) { ESP_LOGW("tech", "Strefa 4: ikona nie odebrana jeszcze ze sterownika"); return; }
+          if (i == id(strefa4_ikona)) return;
           id(wyslij_tekst).execute(techrs::zone_name_text(1124, id(strefa4_nazwa).state, i));
   # Ikona strefy w sterowniku (ta sama, ktora pokazuje aplikacja eModul). Zmiana dopiero po potwierdzeniu przez sterownik.
   - platform: template
@@ -777,9 +785,11 @@ select:
     options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
     set_action:
       - lambda: |-
-          if (!id(strefa5_nazwa_ok)) { ESP_LOGW("tech", "Strefa 5: ikona nie odebrana jeszcze ze sterownika"); return; }
           int i = x.empty() ? -1 : (x[0] - '0');
-          if (i < 0 || i > 7 || i == id(strefa5_ikona)) return;
+          if (i < 0 || i > 7) return;
+          if (id(nazwy_lokalne).state && !id(strefa5_nazwa_ok)) { id(strefa5_ikona) = i; id(strefa5_ikona_sel).publish_state(x); id(strefa5_ikona_ha).publish_state(techrs::icon_mdi(i)); return; }
+          if (!id(strefa5_nazwa_ok)) { ESP_LOGW("tech", "Strefa 5: ikona nie odebrana jeszcze ze sterownika"); return; }
+          if (i == id(strefa5_ikona)) return;
           id(wyslij_tekst).execute(techrs::zone_name_text(1129, id(strefa5_nazwa).state, i));
   # Przelaczenie na harmonogram wysyla sam rekord trybu (bez tabeli przedzialow) - NIE sprawdzone, czy sterownik to przyjmie;
   # pewna droga to akcja "harmonogram", ktora wysyla tabele i tryb razem (tak robi modul).
@@ -970,6 +980,15 @@ switch:
     name: "Nadawanie wlaczone"
     optimistic: true
     restore_mode: ALWAYS_OFF
+    entity_category: config
+  # Dla sterownikow, ktore nie przechowuja nazw stref (np. starsze L-7E): nazwa i ikona zapisywane tylko w Olimexie,
+  # bez wysylania do sterownika. Jesli sterownik jednak przysle nazwe (rekord 200), wygrywa sterownik.
+  - platform: template
+    id: nazwy_lokalne
+    name: "Nazwy stref lokalne"
+    icon: mdi:rename-box
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
     entity_category: config
   - platform: template
     id: strefa1_wlaczona
@@ -1369,6 +1388,11 @@ text:
     set_action:
       - lambda: |-
           // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (id(nazwy_lokalne).state && !id(strefa1_nazwa_ok)) {
+            std::string old = id(strefa1_nazwa).state;
+            if (x != old) { if (!old.empty() && old != "Strefa 1") { std::string h = old + (id(strefa1_hist).empty() ? "" : " | " + id(strefa1_hist)); if (h.size() > 110) h.resize(110); id(strefa1_hist) = h; id(strefa1_hist_ts).publish_state(h); } id(strefa1_nazwa).publish_state(x); }
+            return;
+          }
           if (!id(strefa1_nazwa_ok)) { ESP_LOGW("tech", "Strefa 1: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
           if (x == id(strefa1_nazwa).state) return;
           ESP_LOGI("tech", "Strefa 1: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa1_nazwa).state.c_str(), x.c_str());
@@ -1386,6 +1410,11 @@ text:
     set_action:
       - lambda: |-
           // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (id(nazwy_lokalne).state && !id(strefa2_nazwa_ok)) {
+            std::string old = id(strefa2_nazwa).state;
+            if (x != old) { if (!old.empty() && old != "Strefa 2") { std::string h = old + (id(strefa2_hist).empty() ? "" : " | " + id(strefa2_hist)); if (h.size() > 110) h.resize(110); id(strefa2_hist) = h; id(strefa2_hist_ts).publish_state(h); } id(strefa2_nazwa).publish_state(x); }
+            return;
+          }
           if (!id(strefa2_nazwa_ok)) { ESP_LOGW("tech", "Strefa 2: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
           if (x == id(strefa2_nazwa).state) return;
           ESP_LOGI("tech", "Strefa 2: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa2_nazwa).state.c_str(), x.c_str());
@@ -1403,6 +1432,11 @@ text:
     set_action:
       - lambda: |-
           // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (id(nazwy_lokalne).state && !id(strefa3_nazwa_ok)) {
+            std::string old = id(strefa3_nazwa).state;
+            if (x != old) { if (!old.empty() && old != "Strefa 3") { std::string h = old + (id(strefa3_hist).empty() ? "" : " | " + id(strefa3_hist)); if (h.size() > 110) h.resize(110); id(strefa3_hist) = h; id(strefa3_hist_ts).publish_state(h); } id(strefa3_nazwa).publish_state(x); }
+            return;
+          }
           if (!id(strefa3_nazwa_ok)) { ESP_LOGW("tech", "Strefa 3: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
           if (x == id(strefa3_nazwa).state) return;
           ESP_LOGI("tech", "Strefa 3: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa3_nazwa).state.c_str(), x.c_str());
@@ -1420,6 +1454,11 @@ text:
     set_action:
       - lambda: |-
           // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (id(nazwy_lokalne).state && !id(strefa4_nazwa_ok)) {
+            std::string old = id(strefa4_nazwa).state;
+            if (x != old) { if (!old.empty() && old != "Strefa 4") { std::string h = old + (id(strefa4_hist).empty() ? "" : " | " + id(strefa4_hist)); if (h.size() > 110) h.resize(110); id(strefa4_hist) = h; id(strefa4_hist_ts).publish_state(h); } id(strefa4_nazwa).publish_state(x); }
+            return;
+          }
           if (!id(strefa4_nazwa_ok)) { ESP_LOGW("tech", "Strefa 4: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
           if (x == id(strefa4_nazwa).state) return;
           ESP_LOGI("tech", "Strefa 4: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa4_nazwa).state.c_str(), x.c_str());
@@ -1437,6 +1476,11 @@ text:
     set_action:
       - lambda: |-
           // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (id(nazwy_lokalne).state && !id(strefa5_nazwa_ok)) {
+            std::string old = id(strefa5_nazwa).state;
+            if (x != old) { if (!old.empty() && old != "Strefa 5") { std::string h = old + (id(strefa5_hist).empty() ? "" : " | " + id(strefa5_hist)); if (h.size() > 110) h.resize(110); id(strefa5_hist) = h; id(strefa5_hist_ts).publish_state(h); } id(strefa5_nazwa).publish_state(x); }
+            return;
+          }
           if (!id(strefa5_nazwa_ok)) { ESP_LOGW("tech", "Strefa 5: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
           if (x == id(strefa5_nazwa).state) return;
           ESP_LOGI("tech", "Strefa 5: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa5_nazwa).state.c_str(), x.c_str());
@@ -1450,7 +1494,7 @@ globals:
     initial_value: '""'
   - id: strefa1_ikona
     type: int
-    restore_value: no
+    restore_value: yes
     initial_value: '0'
   - id: strefa1_nazwa_ok
     type: bool
@@ -1463,7 +1507,7 @@ globals:
     initial_value: '""'
   - id: strefa2_ikona
     type: int
-    restore_value: no
+    restore_value: yes
     initial_value: '0'
   - id: strefa2_nazwa_ok
     type: bool
@@ -1476,7 +1520,7 @@ globals:
     initial_value: '""'
   - id: strefa3_ikona
     type: int
-    restore_value: no
+    restore_value: yes
     initial_value: '0'
   - id: strefa3_nazwa_ok
     type: bool
@@ -1489,7 +1533,7 @@ globals:
     initial_value: '""'
   - id: strefa4_ikona
     type: int
-    restore_value: no
+    restore_value: yes
     initial_value: '0'
   - id: strefa4_nazwa_ok
     type: bool
@@ -1502,7 +1546,7 @@ globals:
     initial_value: '""'
   - id: strefa5_ikona
     type: int
-    restore_value: no
+    restore_value: yes
     initial_value: '0'
   - id: strefa5_nazwa_ok
     type: bool
@@ -1758,6 +1802,7 @@ interval:
       - lambda: |-
           id(rs_frames).publish_state(techrs::parser().frames_ok);
           id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);
+          { static bool once = false; if (!once) { once = true; id(strefa1_ikona_sel).publish_state(techrs::icon_label(id(strefa1_ikona))); id(strefa1_ikona_ha).publish_state(techrs::icon_mdi(id(strefa1_ikona))); id(strefa2_ikona_sel).publish_state(techrs::icon_label(id(strefa2_ikona))); id(strefa2_ikona_ha).publish_state(techrs::icon_mdi(id(strefa2_ikona))); id(strefa3_ikona_sel).publish_state(techrs::icon_label(id(strefa3_ikona))); id(strefa3_ikona_ha).publish_state(techrs::icon_mdi(id(strefa3_ikona))); id(strefa4_ikona_sel).publish_state(techrs::icon_label(id(strefa4_ikona))); id(strefa4_ikona_ha).publish_state(techrs::icon_mdi(id(strefa4_ikona))); id(strefa5_ikona_sel).publish_state(techrs::icon_label(id(strefa5_ikona))); id(strefa5_ikona_ha).publish_state(techrs::icon_mdi(id(strefa5_ikona))); } }
   # brak potwierdzenia nastawy w 10 s -> ponowienie (do 6 prob)
   - interval: 2s
     then:

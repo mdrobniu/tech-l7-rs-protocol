@@ -248,9 +248,11 @@ for k,n,z in ZONES:
     options: ["0 Salon", "1 Lazienka", "2 Kuchnia", "3 Pokoj dzieciecy", "4 Sypialnia", "5 Garderoba", "6 Korytarz", "7 Garaz"]
     set_action:
       - lambda: |-
-          if (!id({k}_nazwa_ok)) {{ ESP_LOGW("tech", "{n}: ikona nie odebrana jeszcze ze sterownika"); return; }}
           int i = x.empty() ? -1 : (x[0] - '0');
-          if (i < 0 || i > 7 || i == id({k}_ikona)) return;
+          if (i < 0 || i > 7) return;
+          if (id(nazwy_lokalne).state && !id({k}_nazwa_ok)) {{ id({k}_ikona) = i; id({k}_ikona_sel).publish_state(x); id({k}_ikona_ha).publish_state(techrs::icon_mdi(i)); return; }}
+          if (!id({k}_nazwa_ok)) {{ ESP_LOGW("tech", "{n}: ikona nie odebrana jeszcze ze sterownika"); return; }}
+          if (i == id({k}_ikona)) return;
           id(wyslij_tekst).execute(techrs::zone_name_text({z}, id({k}_nazwa).state, i));''')
 OPTS=['Stala temperatura','Ograniczenie czasowe','Harmonogram lokalny']+[f'Harmonogram globalny {i}' for i in range(1,6)]
 for k,n,z in ZONES:
@@ -300,6 +302,15 @@ a('''switch:
     name: "Nadawanie wlaczone"
     optimistic: true
     restore_mode: ALWAYS_OFF
+    entity_category: config
+  # Dla sterownikow, ktore nie przechowuja nazw stref (np. starsze L-7E): nazwa i ikona zapisywane tylko w Olimexie,
+  # bez wysylania do sterownika. Jesli sterownik jednak przysle nazwe (rekord 200), wygrywa sterownik.
+  - platform: template
+    id: nazwy_lokalne
+    name: "Nazwy stref lokalne"
+    icon: mdi:rename-box
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
     entity_category: config''')
 for k,n,z in ZONES:
     a(f'''  - platform: template
@@ -472,6 +483,11 @@ for k,n,z in ZONES:
     set_action:
       - lambda: |-
           // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (id(nazwy_lokalne).state && !id({k}_nazwa_ok)) {{
+            std::string old = id({k}_nazwa).state;
+            if (x != old) {{ if (!old.empty() && old != "{n}") {{ std::string h = old + (id({k}_hist).empty() ? "" : " | " + id({k}_hist)); if (h.size() > 110) h.resize(110); id({k}_hist) = h; id({k}_hist_ts).publish_state(h); }} id({k}_nazwa).publish_state(x); }}
+            return;
+          }}
           if (!id({k}_nazwa_ok)) {{ ESP_LOGW("tech", "{n}: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }}
           if (x == id({k}_nazwa).state) return;
           ESP_LOGI("tech", "{n}: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id({k}_nazwa).state.c_str(), x.c_str());
@@ -485,7 +501,7 @@ globals:
     initial_value: '""'
 '''+''.join(f'''  - id: {k}_ikona
     type: int
-    restore_value: no
+    restore_value: yes
     initial_value: '0'
   - id: {k}_nazwa_ok
     type: bool
@@ -610,6 +626,7 @@ a('''                default: break;
       - lambda: |-
           id(rs_frames).publish_state(techrs::parser().frames_ok);
           id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);''')
+a('          { static bool once = false; if (!once) { once = true; '+' '.join(f'id({k}_ikona_sel).publish_state(techrs::icon_label(id({k}_ikona))); id({k}_ikona_ha).publish_state(techrs::icon_mdi(id({k}_ikona)));' for k,n,z in ZONES)+' } }')
 a('''  # brak potwierdzenia nastawy w 10 s -> ponowienie (do %d prob)
   - interval: 2s
     then:

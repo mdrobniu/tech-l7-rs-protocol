@@ -90,3 +90,12 @@ with a suggested Home Assistant icon. Compiled, not run on hardware.
 | 5 | wardrobe | wardrobe | garderoba | mdi:wardrobe |
 | 6 | corridor | corridor | korytarz | mdi:coat-rack |
 | 7 | garage | garage | garaż | mdi:garage |
+
+## Local zone names / Lokalne nazwy stref
+
+- **EN.** Some controllers do not store zone names (reported for an older L-7E; not captured here). Switch
+  "Nazwy stref lokalne" keeps the name and icon in the ESP only, without sending them to the controller. If the
+  controller does send a name (record 200), the controller wins. Compiled, not run on hardware.
+- **PL.** Niektóre sterowniki nie przechowują nazw stref (zgłoszone dla starszej L-7E; nie nagrywane tutaj).
+  Przełącznik „Nazwy stref lokalne" trzyma nazwę i ikonę tylko w ESP, bez wysyłania do sterownika. Jeśli sterownik
+  jednak przyśle nazwę (rekord 200), wygrywa sterownik. Skompilowane, nie uruchamiane na sprzęcie.
