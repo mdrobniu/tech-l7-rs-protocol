@@ -1,0 +1,1490 @@
+# TECH L-7 - lokalny odczyt i sterowanie przez port RS (RJ12), plytka Olimex ESP32-POE-ISO (WROOM).
+# PLIK GENEROWANY: python3 gen_yaml.py > tech-l7.yaml
+# ODCZYT (B2): dziala rownolegle z modulem ST-509 albo bez niego (bez modulu: rezystor 10k z B2 do +3,3 V).
+# ETAP B (tech-l7b): Olimex ZAMIAST modulu ST-505 - odpowiada sterownikowi jak modul (tech_link.h).
+#   Przelacznik "Emulacja modulu wlaczona" wlaczac TYLKO przy wyjetym module. NIE TESTOWANE JESZCZE NA SPRZECIE.
+# Pola nastaw/menu pokazuja ostatnia wyslana wartosc; sterownik odsyla stan na B2 tylko przy zmianach.
+# Podlaczenie: B2 --[1k..47k]--> GPIO32 ; B3 --[10k]--+--> GPIO33, +--[5,1k]--> GND ; masa -> GND (patrz hardware/README.md). +12 V nie podlaczac.
+# Schemat: docs/olimex_L7_polaczenie.md (Dodatek 4). Protokol: docs/RS_protocol_notes.md (sekcja 21).
+substitutions:
+  name: tech-l7b
+
+esphome:
+  name: ${name}
+  friendly_name: TECH L-7
+  includes:
+    - tech_rs.h
+    - tech_link.h
+    - tech_link_task.h
+    - tech_dbg_net.h
+  on_boot:
+    priority: -100
+    then:
+      - lambda: |-
+          // GPIO32 = odbior B2 (odwrocony), GPIO4 = nadawanie na B3 przez tranzystor NPN
+          techlink::link_task().begin(32, 4);
+          techlink::link_task().set_enabled(id(tx_enable).state);
+          techlink::dbg_server().begin(6638);
+
+esp32:
+  board: esp32-poe-iso
+  framework:
+    type: arduino
+
+# Ethernet Olimex ESP32-POE-ISO (modul WROOM). Dla wariantu WROVER: clk_mode: GPIO0_OUT
+ethernet:
+  type: LAN8720
+  mdc_pin: GPIO23
+  mdio_pin: GPIO18
+  clk_mode: GPIO17_OUT
+  phy_addr: 0
+  power_pin: GPIO12
+
+logger:
+  level: DEBUG
+  baud_rate: 460800   # log po USB (CH340) i przez siec
+
+ota:
+  - platform: esphome
+
+web_server:
+  port: 80
+
+api:
+  actions:
+    # Harmonogram + przelaczenie strefy na ten harmonogram.
+    #   strefa 1..5; typ 1 = lokalny, 2 = globalny; numer = nr harm. globalnego 1..5 (dla lokalnego bez znaczenia)
+    #   dni = maska dni zestawu A: nd 1, pn 2, wt 4, sr 8, czw 16, pt 32, sob 64 (pn-pt = 62); zestaw B = pozostale dni
+    #   przedzialy: "05:00-10:00=24.0;11:00-23:00=24.0" (najwyzej 3, co 15 minut); obnizona = temperatura poza przedzialami
+    - action: harmonogram
+      variables:
+        strefa: int
+        typ: int
+        numer: int
+        dni: int
+        obnizona_a: float
+        przedzialy_a: string
+        obnizona_b: float
+        przedzialy_b: string
+      then:
+        - lambda: |-
+            static const int ZONE[5] = {1109, 1114, 1119, 1124, 1129};
+            static const int GLOB[5] = {1149, 1150, 1151, 1152, 1153};
+            if (strefa < 1 || strefa > 5 || (typ != 1 && typ != 2) || (typ == 2 && (numer < 1 || numer > 5))) {
+              ESP_LOGW("tech", "harmonogram: zle parametry"); return;
+            }
+            int z = ZONE[strefa - 1];
+            int sched = typ == 1 ? z + 4 : GLOB[numer - 1];
+            id(wyslij_tekst).execute(techrs::schedule_text(sched, dni, obnizona_a, przedzialy_a, obnizona_b, przedzialy_b,
+                                                           z + 2, typ, typ == 2 ? numer - 1 : 0));
+    # Nazwa i ikona strefy zapisywane w sterowniku (strefa 1..5; nazwa UTF-8; ikona 0..n jak w emodul)
+    - action: nazwa_strefy
+      variables:
+        strefa: int
+        nazwa: string
+        ikona: int
+      then:
+        - lambda: |-
+            static const int ZONE[5] = {1109, 1114, 1119, 1124, 1129};
+            if (strefa < 1 || strefa > 5 || nazwa.empty() || nazwa.size() > 40) { ESP_LOGW("tech", "nazwa_strefy: zle parametry"); return; }
+            id(wyslij_tekst).execute(techrs::zone_name_text(ZONE[strefa - 1], nazwa, ikona));
+    # Dowolna pozycja menu instalatora (wartosc calkowita, temperatury x10)
+    - action: menu
+      variables:
+        pozycja: int
+        wartosc: int
+      then:
+        - script.execute:
+            id: wyslij_tekst
+            text: !lambda 'return techrs::menu_text(pozycja, wartosc);'
+    # Dowolny tekst komendy, np. "<PW>"
+    - action: komenda
+      variables:
+        tekst: string
+      then:
+        - script.execute:
+            id: wyslij_tekst
+            text: !lambda 'return tekst;'
+
+# ETAP B: bez blokow uart: - port RS nalezy do zadania techlink (odpowiedz sterownikowi w 3-5 ms).
+
+sensor:
+  - platform: template
+    id: strefa1_cur
+    name: "Strefa 1 temperatura"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: strefa1_set
+    name: "Strefa 1 nastawa"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 1
+  - platform: template
+    id: strefa2_cur
+    name: "Strefa 2 temperatura"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: strefa2_set
+    name: "Strefa 2 nastawa"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 1
+  - platform: template
+    id: strefa3_cur
+    name: "Strefa 3 temperatura"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: strefa3_set
+    name: "Strefa 3 nastawa"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 1
+  - platform: template
+    id: strefa4_cur
+    name: "Strefa 4 temperatura"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: strefa4_set
+    name: "Strefa 4 nastawa"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 1
+  - platform: template
+    id: strefa5_cur
+    name: "Strefa 5 temperatura"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 1
+  - platform: template
+    id: strefa5_set
+    name: "Strefa 5 nastawa"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    accuracy_decimals: 1
+  - platform: template
+    id: rs_frames
+    name: "RS ramki poprawne"
+    state_class: total_increasing
+    accuracy_decimals: 0
+    entity_category: diagnostic
+
+number:
+  # ---- Strefa 1 (strefa 1109, tryb 1111, harmonogram lokalny 1113, menu od 1005) ----
+  - platform: template
+    id: strefa1_zadaj
+    name: "Strefa 1 zadaj nastawe"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    set_action:
+      - lambda: |-
+          std::string cmd = techrs::mode_text(1111, 3, 0, x, 0);
+          if (!id(tx_enable).state) { id(strefa1_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa1_pend) = x; id(strefa1_pend_ms) = millis(); id(strefa1_try) = 1; id(strefa1_cmd) = cmd; id(strefa1_oczekuje).publish_state(true); id(strefa1_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (x)); id(strefa1_status).publish_state(b); }
+          id(wyslij_tekst).execute(cmd);
+  - platform: template
+    id: strefa1_czas
+    name: "Strefa 1 czas ograniczenia"
+    unit_of_measurement: "min"
+    min_value: 1
+    max_value: 1440
+    step: 1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: 60
+    entity_category: config
+  - platform: template
+    id: strefa1_komfort
+    name: "Strefa 1 temp. komfortowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1012, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa1_eko
+    name: "Strefa 1 temp. ekonomiczna"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1013, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa1_urlop
+    name: "Strefa 1 temp. urlopowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1014, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa1_kalibracja
+    name: "Strefa 1 kalibracja czujnika"
+    unit_of_measurement: "°C"
+    min_value: -10
+    max_value: 10
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1015, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa1_histereza
+    name: "Strefa 1 histereza"
+    unit_of_measurement: "°C"
+    min_value: 0.1
+    max_value: 5
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1016, (int) lroundf(x * 10));'
+  # ---- Strefa 2 (strefa 1114, tryb 1116, harmonogram lokalny 1118, menu od 1017) ----
+  - platform: template
+    id: strefa2_zadaj
+    name: "Strefa 2 zadaj nastawe"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    set_action:
+      - lambda: |-
+          std::string cmd = techrs::mode_text(1116, 3, 0, x, 0);
+          if (!id(tx_enable).state) { id(strefa2_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa2_pend) = x; id(strefa2_pend_ms) = millis(); id(strefa2_try) = 1; id(strefa2_cmd) = cmd; id(strefa2_oczekuje).publish_state(true); id(strefa2_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (x)); id(strefa2_status).publish_state(b); }
+          id(wyslij_tekst).execute(cmd);
+  - platform: template
+    id: strefa2_czas
+    name: "Strefa 2 czas ograniczenia"
+    unit_of_measurement: "min"
+    min_value: 1
+    max_value: 1440
+    step: 1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: 60
+    entity_category: config
+  - platform: template
+    id: strefa2_komfort
+    name: "Strefa 2 temp. komfortowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1024, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa2_eko
+    name: "Strefa 2 temp. ekonomiczna"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1025, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa2_urlop
+    name: "Strefa 2 temp. urlopowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1026, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa2_kalibracja
+    name: "Strefa 2 kalibracja czujnika"
+    unit_of_measurement: "°C"
+    min_value: -10
+    max_value: 10
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1027, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa2_histereza
+    name: "Strefa 2 histereza"
+    unit_of_measurement: "°C"
+    min_value: 0.1
+    max_value: 5
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1028, (int) lroundf(x * 10));'
+  # ---- Strefa 3 (strefa 1119, tryb 1121, harmonogram lokalny 1123, menu od 1029) ----
+  - platform: template
+    id: strefa3_zadaj
+    name: "Strefa 3 zadaj nastawe"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    set_action:
+      - lambda: |-
+          std::string cmd = techrs::mode_text(1121, 3, 0, x, 0);
+          if (!id(tx_enable).state) { id(strefa3_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa3_pend) = x; id(strefa3_pend_ms) = millis(); id(strefa3_try) = 1; id(strefa3_cmd) = cmd; id(strefa3_oczekuje).publish_state(true); id(strefa3_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (x)); id(strefa3_status).publish_state(b); }
+          id(wyslij_tekst).execute(cmd);
+  - platform: template
+    id: strefa3_czas
+    name: "Strefa 3 czas ograniczenia"
+    unit_of_measurement: "min"
+    min_value: 1
+    max_value: 1440
+    step: 1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: 60
+    entity_category: config
+  - platform: template
+    id: strefa3_komfort
+    name: "Strefa 3 temp. komfortowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1036, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa3_eko
+    name: "Strefa 3 temp. ekonomiczna"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1037, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa3_urlop
+    name: "Strefa 3 temp. urlopowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1038, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa3_kalibracja
+    name: "Strefa 3 kalibracja czujnika"
+    unit_of_measurement: "°C"
+    min_value: -10
+    max_value: 10
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1039, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa3_histereza
+    name: "Strefa 3 histereza"
+    unit_of_measurement: "°C"
+    min_value: 0.1
+    max_value: 5
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1040, (int) lroundf(x * 10));'
+  # ---- Strefa 4 (strefa 1124, tryb 1126, harmonogram lokalny 1128, menu od 1041) ----
+  - platform: template
+    id: strefa4_zadaj
+    name: "Strefa 4 zadaj nastawe"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    set_action:
+      - lambda: |-
+          std::string cmd = techrs::mode_text(1126, 3, 0, x, 0);
+          if (!id(tx_enable).state) { id(strefa4_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa4_pend) = x; id(strefa4_pend_ms) = millis(); id(strefa4_try) = 1; id(strefa4_cmd) = cmd; id(strefa4_oczekuje).publish_state(true); id(strefa4_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (x)); id(strefa4_status).publish_state(b); }
+          id(wyslij_tekst).execute(cmd);
+  - platform: template
+    id: strefa4_czas
+    name: "Strefa 4 czas ograniczenia"
+    unit_of_measurement: "min"
+    min_value: 1
+    max_value: 1440
+    step: 1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: 60
+    entity_category: config
+  - platform: template
+    id: strefa4_komfort
+    name: "Strefa 4 temp. komfortowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1048, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa4_eko
+    name: "Strefa 4 temp. ekonomiczna"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1049, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa4_urlop
+    name: "Strefa 4 temp. urlopowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1050, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa4_kalibracja
+    name: "Strefa 4 kalibracja czujnika"
+    unit_of_measurement: "°C"
+    min_value: -10
+    max_value: 10
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1051, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa4_histereza
+    name: "Strefa 4 histereza"
+    unit_of_measurement: "°C"
+    min_value: 0.1
+    max_value: 5
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1052, (int) lroundf(x * 10));'
+  # ---- Strefa 5 (strefa 1129, tryb 1131, harmonogram lokalny 1133, menu od 1053) ----
+  - platform: template
+    id: strefa5_zadaj
+    name: "Strefa 5 zadaj nastawe"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    set_action:
+      - lambda: |-
+          std::string cmd = techrs::mode_text(1131, 3, 0, x, 0);
+          if (!id(tx_enable).state) { id(strefa5_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa5_pend) = x; id(strefa5_pend_ms) = millis(); id(strefa5_try) = 1; id(strefa5_cmd) = cmd; id(strefa5_oczekuje).publish_state(true); id(strefa5_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (x)); id(strefa5_status).publish_state(b); }
+          id(wyslij_tekst).execute(cmd);
+  - platform: template
+    id: strefa5_czas
+    name: "Strefa 5 czas ograniczenia"
+    unit_of_measurement: "min"
+    min_value: 1
+    max_value: 1440
+    step: 1
+    mode: box
+    optimistic: true
+    restore_value: true
+    initial_value: 60
+    entity_category: config
+  - platform: template
+    id: strefa5_komfort
+    name: "Strefa 5 temp. komfortowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1060, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa5_eko
+    name: "Strefa 5 temp. ekonomiczna"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1061, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa5_urlop
+    name: "Strefa 5 temp. urlopowa"
+    unit_of_measurement: "°C"
+    min_value: 5
+    max_value: 35
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1062, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa5_kalibracja
+    name: "Strefa 5 kalibracja czujnika"
+    unit_of_measurement: "°C"
+    min_value: -10
+    max_value: 10
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1063, (int) lroundf(x * 10));'
+  - platform: template
+    id: strefa5_histereza
+    name: "Strefa 5 histereza"
+    unit_of_measurement: "°C"
+    min_value: 0.1
+    max_value: 5
+    step: 0.1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1064, (int) lroundf(x * 10));'
+  # ---- wspolne ----
+  - platform: template
+    id: opozn_styk
+    name: "Opoznienie styku beznapieciowego"
+    unit_of_measurement: "s"
+    min_value: 0
+    max_value: 600
+    step: 1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1101, (int) lroundf(x * 1));'
+  - platform: template
+    id: opozn_pompa
+    name: "Opoznienie pompy"
+    unit_of_measurement: "s"
+    min_value: 0
+    max_value: 600
+    step: 1
+    mode: box
+    optimistic: true
+    entity_category: config
+    set_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1102, (int) lroundf(x * 1));'
+
+select:
+  # Przelaczenie na harmonogram wysyla sam rekord trybu (bez tabeli przedzialow) - NIE sprawdzone, czy sterownik to przyjmie;
+  # pewna droga to akcja "harmonogram", ktora wysyla tabele i tryb razem (tak robi modul).
+  - platform: template
+    id: strefa1_tryb_wybor
+    name: "Strefa 1 tryb"
+    optimistic: true
+    options:
+      - "Stala temperatura"
+      - "Ograniczenie czasowe"
+      - "Harmonogram lokalny"
+      - "Harmonogram globalny 1"
+      - "Harmonogram globalny 2"
+      - "Harmonogram globalny 3"
+      - "Harmonogram globalny 4"
+      - "Harmonogram globalny 5"
+    set_action:
+      - lambda: |-
+          float t = id(strefa1_zadaj).state;
+          if (std::isnan(t)) t = id(strefa1_set).state;
+          std::string cmd;
+          if (x == "Stala temperatura" || x == "Ograniczenie czasowe") {
+            if (std::isnan(t)) { ESP_LOGW("tech", "brak znanej nastawy - najpierw ustaw temperature"); return; }
+            cmd = x == "Stala temperatura" ? techrs::mode_text(1111, 3, 0, t, 0)
+                                           : techrs::mode_text(1111, 4, (int) id(strefa1_czas).state, t, 0);
+            if (!id(tx_enable).state) { id(strefa1_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa1_pend) = t; id(strefa1_pend_ms) = millis(); id(strefa1_try) = 1; id(strefa1_cmd) = cmd; id(strefa1_oczekuje).publish_state(true); id(strefa1_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (t)); id(strefa1_status).publish_state(b); }
+          } else if (x == "Harmonogram lokalny") {
+            cmd = techrs::mode_text(1111, 1, 0, 0, 0);
+          } else {
+            cmd = techrs::mode_text(1111, 2, 0, 0, x.back() - '1');
+          }
+          id(wyslij_tekst).execute(cmd);
+  # Przelaczenie na harmonogram wysyla sam rekord trybu (bez tabeli przedzialow) - NIE sprawdzone, czy sterownik to przyjmie;
+  # pewna droga to akcja "harmonogram", ktora wysyla tabele i tryb razem (tak robi modul).
+  - platform: template
+    id: strefa2_tryb_wybor
+    name: "Strefa 2 tryb"
+    optimistic: true
+    options:
+      - "Stala temperatura"
+      - "Ograniczenie czasowe"
+      - "Harmonogram lokalny"
+      - "Harmonogram globalny 1"
+      - "Harmonogram globalny 2"
+      - "Harmonogram globalny 3"
+      - "Harmonogram globalny 4"
+      - "Harmonogram globalny 5"
+    set_action:
+      - lambda: |-
+          float t = id(strefa2_zadaj).state;
+          if (std::isnan(t)) t = id(strefa2_set).state;
+          std::string cmd;
+          if (x == "Stala temperatura" || x == "Ograniczenie czasowe") {
+            if (std::isnan(t)) { ESP_LOGW("tech", "brak znanej nastawy - najpierw ustaw temperature"); return; }
+            cmd = x == "Stala temperatura" ? techrs::mode_text(1116, 3, 0, t, 0)
+                                           : techrs::mode_text(1116, 4, (int) id(strefa2_czas).state, t, 0);
+            if (!id(tx_enable).state) { id(strefa2_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa2_pend) = t; id(strefa2_pend_ms) = millis(); id(strefa2_try) = 1; id(strefa2_cmd) = cmd; id(strefa2_oczekuje).publish_state(true); id(strefa2_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (t)); id(strefa2_status).publish_state(b); }
+          } else if (x == "Harmonogram lokalny") {
+            cmd = techrs::mode_text(1116, 1, 0, 0, 0);
+          } else {
+            cmd = techrs::mode_text(1116, 2, 0, 0, x.back() - '1');
+          }
+          id(wyslij_tekst).execute(cmd);
+  # Przelaczenie na harmonogram wysyla sam rekord trybu (bez tabeli przedzialow) - NIE sprawdzone, czy sterownik to przyjmie;
+  # pewna droga to akcja "harmonogram", ktora wysyla tabele i tryb razem (tak robi modul).
+  - platform: template
+    id: strefa3_tryb_wybor
+    name: "Strefa 3 tryb"
+    optimistic: true
+    options:
+      - "Stala temperatura"
+      - "Ograniczenie czasowe"
+      - "Harmonogram lokalny"
+      - "Harmonogram globalny 1"
+      - "Harmonogram globalny 2"
+      - "Harmonogram globalny 3"
+      - "Harmonogram globalny 4"
+      - "Harmonogram globalny 5"
+    set_action:
+      - lambda: |-
+          float t = id(strefa3_zadaj).state;
+          if (std::isnan(t)) t = id(strefa3_set).state;
+          std::string cmd;
+          if (x == "Stala temperatura" || x == "Ograniczenie czasowe") {
+            if (std::isnan(t)) { ESP_LOGW("tech", "brak znanej nastawy - najpierw ustaw temperature"); return; }
+            cmd = x == "Stala temperatura" ? techrs::mode_text(1121, 3, 0, t, 0)
+                                           : techrs::mode_text(1121, 4, (int) id(strefa3_czas).state, t, 0);
+            if (!id(tx_enable).state) { id(strefa3_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa3_pend) = t; id(strefa3_pend_ms) = millis(); id(strefa3_try) = 1; id(strefa3_cmd) = cmd; id(strefa3_oczekuje).publish_state(true); id(strefa3_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (t)); id(strefa3_status).publish_state(b); }
+          } else if (x == "Harmonogram lokalny") {
+            cmd = techrs::mode_text(1121, 1, 0, 0, 0);
+          } else {
+            cmd = techrs::mode_text(1121, 2, 0, 0, x.back() - '1');
+          }
+          id(wyslij_tekst).execute(cmd);
+  # Przelaczenie na harmonogram wysyla sam rekord trybu (bez tabeli przedzialow) - NIE sprawdzone, czy sterownik to przyjmie;
+  # pewna droga to akcja "harmonogram", ktora wysyla tabele i tryb razem (tak robi modul).
+  - platform: template
+    id: strefa4_tryb_wybor
+    name: "Strefa 4 tryb"
+    optimistic: true
+    options:
+      - "Stala temperatura"
+      - "Ograniczenie czasowe"
+      - "Harmonogram lokalny"
+      - "Harmonogram globalny 1"
+      - "Harmonogram globalny 2"
+      - "Harmonogram globalny 3"
+      - "Harmonogram globalny 4"
+      - "Harmonogram globalny 5"
+    set_action:
+      - lambda: |-
+          float t = id(strefa4_zadaj).state;
+          if (std::isnan(t)) t = id(strefa4_set).state;
+          std::string cmd;
+          if (x == "Stala temperatura" || x == "Ograniczenie czasowe") {
+            if (std::isnan(t)) { ESP_LOGW("tech", "brak znanej nastawy - najpierw ustaw temperature"); return; }
+            cmd = x == "Stala temperatura" ? techrs::mode_text(1126, 3, 0, t, 0)
+                                           : techrs::mode_text(1126, 4, (int) id(strefa4_czas).state, t, 0);
+            if (!id(tx_enable).state) { id(strefa4_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa4_pend) = t; id(strefa4_pend_ms) = millis(); id(strefa4_try) = 1; id(strefa4_cmd) = cmd; id(strefa4_oczekuje).publish_state(true); id(strefa4_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (t)); id(strefa4_status).publish_state(b); }
+          } else if (x == "Harmonogram lokalny") {
+            cmd = techrs::mode_text(1126, 1, 0, 0, 0);
+          } else {
+            cmd = techrs::mode_text(1126, 2, 0, 0, x.back() - '1');
+          }
+          id(wyslij_tekst).execute(cmd);
+  # Przelaczenie na harmonogram wysyla sam rekord trybu (bez tabeli przedzialow) - NIE sprawdzone, czy sterownik to przyjmie;
+  # pewna droga to akcja "harmonogram", ktora wysyla tabele i tryb razem (tak robi modul).
+  - platform: template
+    id: strefa5_tryb_wybor
+    name: "Strefa 5 tryb"
+    optimistic: true
+    options:
+      - "Stala temperatura"
+      - "Ograniczenie czasowe"
+      - "Harmonogram lokalny"
+      - "Harmonogram globalny 1"
+      - "Harmonogram globalny 2"
+      - "Harmonogram globalny 3"
+      - "Harmonogram globalny 4"
+      - "Harmonogram globalny 5"
+    set_action:
+      - lambda: |-
+          float t = id(strefa5_zadaj).state;
+          if (std::isnan(t)) t = id(strefa5_set).state;
+          std::string cmd;
+          if (x == "Stala temperatura" || x == "Ograniczenie czasowe") {
+            if (std::isnan(t)) { ESP_LOGW("tech", "brak znanej nastawy - najpierw ustaw temperature"); return; }
+            cmd = x == "Stala temperatura" ? techrs::mode_text(1131, 3, 0, t, 0)
+                                           : techrs::mode_text(1131, 4, (int) id(strefa5_czas).state, t, 0);
+            if (!id(tx_enable).state) { id(strefa5_status).publish_state("Nadawanie wylaczone - nie wyslano"); } else { id(strefa5_pend) = t; id(strefa5_pend_ms) = millis(); id(strefa5_try) = 1; id(strefa5_cmd) = cmd; id(strefa5_oczekuje).publish_state(true); id(strefa5_blad).publish_state(false); char b[64]; snprintf(b, sizeof(b), "Wyslano %.1f - czekam na potwierdzenie", (float) (t)); id(strefa5_status).publish_state(b); }
+          } else if (x == "Harmonogram lokalny") {
+            cmd = techrs::mode_text(1131, 1, 0, 0, 0);
+          } else {
+            cmd = techrs::mode_text(1131, 2, 0, 0, x.back() - '1');
+          }
+          id(wyslij_tekst).execute(cmd);
+  - platform: template
+    id: tryb_pracy
+    name: "Tryb pracy sterownika"
+    optimistic: true
+    entity_category: config
+    options:
+      - "Normalny"
+      - "Urlopowy"
+      - "Ekonomiczny"
+      - "Komfortowy"
+    set_action:
+      - lambda: |-
+          auto idx = id(tryb_pracy).index_of(x);
+          if (idx.has_value()) id(wyslij_tekst).execute(techrs::menu_text(1004, (int) idx.value()));
+  - platform: template
+    id: grzanie_chlodzenie
+    name: "Grzanie - chlodzenie"
+    optimistic: true
+    entity_category: config
+    options:
+      - "Grzanie"
+      - "Chlodzenie"
+      - "Automatyczny"
+    set_action:
+      - lambda: |-
+          auto idx = id(grzanie_chlodzenie).index_of(x);
+          if (idx.has_value()) id(wyslij_tekst).execute(techrs::menu_text(1107, (int) idx.value()));
+
+switch:
+  - platform: template
+    id: tx_enable
+    name: "Emulacja modulu wlaczona"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    # WLACZAC TYLKO PRZY WYJETYM MODULE ST-505. Wylaczona = Olimex milczy (sam nasluch B2).
+    on_turn_on:
+      - lambda: 'techlink::link_task().set_enabled(true);'
+    on_turn_off:
+      - lambda: 'techlink::link_task().set_enabled(false);'
+  # TRYB DEBUG: kazda ramka (odebrana i wyslana) trafia do logu - po USB (460800) i w logu sieciowym ESPHome.
+  # Niezaleznie od przelacznika: polaczenie TCP z portem 6638 daje ten sam strumien bez USB.
+  - platform: template
+    id: dbg_enable
+    name: "Tryb debug - surowe ramki w logu"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  - platform: template
+    id: strefa1_wlaczona
+    name: "Strefa 1 strefa wlaczona"
+    optimistic: true
+    turn_on_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1109, true);'
+    turn_off_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1109, false);'
+  - platform: template
+    id: strefa2_wlaczona
+    name: "Strefa 2 strefa wlaczona"
+    optimistic: true
+    turn_on_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1114, true);'
+    turn_off_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1114, false);'
+  - platform: template
+    id: strefa3_wlaczona
+    name: "Strefa 3 strefa wlaczona"
+    optimistic: true
+    turn_on_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1119, true);'
+    turn_off_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1119, false);'
+  - platform: template
+    id: strefa4_wlaczona
+    name: "Strefa 4 strefa wlaczona"
+    optimistic: true
+    turn_on_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1124, true);'
+    turn_off_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1124, false);'
+  - platform: template
+    id: strefa5_wlaczona
+    name: "Strefa 5 strefa wlaczona"
+    optimistic: true
+    turn_on_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1129, true);'
+    turn_off_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::zone_onoff_text(1129, false);'
+  - platform: template
+    id: antystop
+    name: "Antystop pompy"
+    optimistic: true
+    entity_category: config
+    turn_on_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1103, 1);'
+    turn_off_action:
+      - script.execute:
+          id: wyslij_tekst
+          text: !lambda 'return techrs::menu_text(1103, 0);'
+
+button:
+  # Sterownik odsyla komplet danych na B2 (tak robi "wymuszenie synchronizacji" w portalu)
+  - platform: template
+    name: "Synchronizacja danych"
+    entity_category: config
+    on_press:
+      - script.execute:
+          id: wyslij_tekst
+          text: "<PW>"
+
+script:
+  # Kazda komenda = ramka zapowiedzi + ramka z tekstem (jak modul ST-509)
+  - id: wyslij_tekst
+    mode: queued
+    max_runs: 10
+    parameters:
+      text: string
+    then:
+      - if:
+          condition:
+            switch.is_off: tx_enable
+          then:
+            - lambda: 'ESP_LOGW("tech", "Nadawanie wylaczone - pominieto: %s", text.c_str());'
+          else:
+            - lambda: |-
+                ESP_LOGI("tech", "TX: %s", text.c_str());
+                techlink::link_task().send_text(text);
+
+text_sensor:
+  - platform: template
+    id: rs_last_text
+    name: "RS ostatni rekord"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa1_tryb
+    name: "Strefa 1 tryb odczytany"
+  # "Wyslano 17.1 - czekam na potwierdzenie" -> "Potwierdzona 17.1" (sterownik odeslal te nastawe na B2) albo "Brak potwierdzenia"
+  - platform: template
+    id: strefa1_status
+    name: "Strefa 1 status nastawy"
+    icon: mdi:check-network-outline
+  - platform: template
+    id: strefa1_nazwa
+    name: "Strefa 1 nazwa w sterowniku"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa2_tryb
+    name: "Strefa 2 tryb odczytany"
+  # "Wyslano 17.1 - czekam na potwierdzenie" -> "Potwierdzona 17.1" (sterownik odeslal te nastawe na B2) albo "Brak potwierdzenia"
+  - platform: template
+    id: strefa2_status
+    name: "Strefa 2 status nastawy"
+    icon: mdi:check-network-outline
+  - platform: template
+    id: strefa2_nazwa
+    name: "Strefa 2 nazwa w sterowniku"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa3_tryb
+    name: "Strefa 3 tryb odczytany"
+  # "Wyslano 17.1 - czekam na potwierdzenie" -> "Potwierdzona 17.1" (sterownik odeslal te nastawe na B2) albo "Brak potwierdzenia"
+  - platform: template
+    id: strefa3_status
+    name: "Strefa 3 status nastawy"
+    icon: mdi:check-network-outline
+  - platform: template
+    id: strefa3_nazwa
+    name: "Strefa 3 nazwa w sterowniku"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa4_tryb
+    name: "Strefa 4 tryb odczytany"
+  # "Wyslano 17.1 - czekam na potwierdzenie" -> "Potwierdzona 17.1" (sterownik odeslal te nastawe na B2) albo "Brak potwierdzenia"
+  - platform: template
+    id: strefa4_status
+    name: "Strefa 4 status nastawy"
+    icon: mdi:check-network-outline
+  - platform: template
+    id: strefa4_nazwa
+    name: "Strefa 4 nazwa w sterowniku"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa5_tryb
+    name: "Strefa 5 tryb odczytany"
+  # "Wyslano 17.1 - czekam na potwierdzenie" -> "Potwierdzona 17.1" (sterownik odeslal te nastawe na B2) albo "Brak potwierdzenia"
+  - platform: template
+    id: strefa5_status
+    name: "Strefa 5 status nastawy"
+    icon: mdi:check-network-outline
+  - platform: template
+    id: strefa5_nazwa
+    name: "Strefa 5 nazwa w sterowniku"
+    entity_category: diagnostic
+  - platform: template
+    id: ster_wersja
+    name: "Wersja sterownika"
+    entity_category: diagnostic
+  - platform: template
+    id: ster_tryb_pracy
+    name: "Tryb pracy sterownika"
+
+binary_sensor:
+  - platform: template
+    id: rs_link
+    name: "RS lacznosc ze sterownikiem"
+    device_class: connectivity
+  # wlaczony (podswietlony w Home Assistant) = nastawa wyslana, sterownik jeszcze jej nie potwierdzil
+  - platform: template
+    id: strefa1_oczekuje
+    name: "Strefa 1 nastawa czeka na potwierdzenie"
+    icon: mdi:timer-sand
+  # wlaczony = sterownik nie potwierdzil nastawy mimo wszystkich prob (w Home Assistant: "Problem", czerwony)
+  - platform: template
+    id: strefa1_blad
+    name: "Strefa 1 blad nastawy"
+    device_class: problem
+  # strefa zada grzania (to samo co "przekaznik" w chmurze)
+  - platform: template
+    id: strefa1_grzeje
+    name: "Strefa 1 grzeje"
+    device_class: heat
+  - platform: template
+    id: strefa1_grzanie_wyl
+    name: "Strefa 1 grzanie wylaczone w menu"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa1_brak_czujnika
+    name: "Strefa 1 brak czujnika"
+    device_class: problem
+    entity_category: diagnostic
+  # wlaczony (podswietlony w Home Assistant) = nastawa wyslana, sterownik jeszcze jej nie potwierdzil
+  - platform: template
+    id: strefa2_oczekuje
+    name: "Strefa 2 nastawa czeka na potwierdzenie"
+    icon: mdi:timer-sand
+  # wlaczony = sterownik nie potwierdzil nastawy mimo wszystkich prob (w Home Assistant: "Problem", czerwony)
+  - platform: template
+    id: strefa2_blad
+    name: "Strefa 2 blad nastawy"
+    device_class: problem
+  # strefa zada grzania (to samo co "przekaznik" w chmurze)
+  - platform: template
+    id: strefa2_grzeje
+    name: "Strefa 2 grzeje"
+    device_class: heat
+  - platform: template
+    id: strefa2_grzanie_wyl
+    name: "Strefa 2 grzanie wylaczone w menu"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa2_brak_czujnika
+    name: "Strefa 2 brak czujnika"
+    device_class: problem
+    entity_category: diagnostic
+  # wlaczony (podswietlony w Home Assistant) = nastawa wyslana, sterownik jeszcze jej nie potwierdzil
+  - platform: template
+    id: strefa3_oczekuje
+    name: "Strefa 3 nastawa czeka na potwierdzenie"
+    icon: mdi:timer-sand
+  # wlaczony = sterownik nie potwierdzil nastawy mimo wszystkich prob (w Home Assistant: "Problem", czerwony)
+  - platform: template
+    id: strefa3_blad
+    name: "Strefa 3 blad nastawy"
+    device_class: problem
+  # strefa zada grzania (to samo co "przekaznik" w chmurze)
+  - platform: template
+    id: strefa3_grzeje
+    name: "Strefa 3 grzeje"
+    device_class: heat
+  - platform: template
+    id: strefa3_grzanie_wyl
+    name: "Strefa 3 grzanie wylaczone w menu"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa3_brak_czujnika
+    name: "Strefa 3 brak czujnika"
+    device_class: problem
+    entity_category: diagnostic
+  # wlaczony (podswietlony w Home Assistant) = nastawa wyslana, sterownik jeszcze jej nie potwierdzil
+  - platform: template
+    id: strefa4_oczekuje
+    name: "Strefa 4 nastawa czeka na potwierdzenie"
+    icon: mdi:timer-sand
+  # wlaczony = sterownik nie potwierdzil nastawy mimo wszystkich prob (w Home Assistant: "Problem", czerwony)
+  - platform: template
+    id: strefa4_blad
+    name: "Strefa 4 blad nastawy"
+    device_class: problem
+  # strefa zada grzania (to samo co "przekaznik" w chmurze)
+  - platform: template
+    id: strefa4_grzeje
+    name: "Strefa 4 grzeje"
+    device_class: heat
+  - platform: template
+    id: strefa4_grzanie_wyl
+    name: "Strefa 4 grzanie wylaczone w menu"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa4_brak_czujnika
+    name: "Strefa 4 brak czujnika"
+    device_class: problem
+    entity_category: diagnostic
+  # wlaczony (podswietlony w Home Assistant) = nastawa wyslana, sterownik jeszcze jej nie potwierdzil
+  - platform: template
+    id: strefa5_oczekuje
+    name: "Strefa 5 nastawa czeka na potwierdzenie"
+    icon: mdi:timer-sand
+  # wlaczony = sterownik nie potwierdzil nastawy mimo wszystkich prob (w Home Assistant: "Problem", czerwony)
+  - platform: template
+    id: strefa5_blad
+    name: "Strefa 5 blad nastawy"
+    device_class: problem
+  # strefa zada grzania (to samo co "przekaznik" w chmurze)
+  - platform: template
+    id: strefa5_grzeje
+    name: "Strefa 5 grzeje"
+    device_class: heat
+  - platform: template
+    id: strefa5_grzanie_wyl
+    name: "Strefa 5 grzanie wylaczone w menu"
+    entity_category: diagnostic
+  - platform: template
+    id: strefa5_brak_czujnika
+    name: "Strefa 5 brak czujnika"
+    device_class: problem
+    entity_category: diagnostic
+  - platform: template
+    id: tryb_chlodzenia
+    name: "Sterownik w trybie chlodzenia"
+  - platform: template
+    id: wyj_styk
+    name: "Styk beznapieciowy"
+    device_class: running
+  - platform: template
+    id: wyj_pompa
+    name: "Pompa"
+    device_class: running
+
+globals:
+  - id: last_frame_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+
+  - id: strefa1_pend
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: strefa1_pend_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: strefa1_try
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa1_cmd
+    type: std::string
+    restore_value: no
+
+  - id: strefa2_pend
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: strefa2_pend_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: strefa2_try
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa2_cmd
+    type: std::string
+    restore_value: no
+
+  - id: strefa3_pend
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: strefa3_pend_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: strefa3_try
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa3_cmd
+    type: std::string
+    restore_value: no
+
+  - id: strefa4_pend
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: strefa4_pend_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: strefa4_try
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa4_cmd
+    type: std::string
+    restore_value: no
+
+  - id: strefa5_pend
+    type: float
+    restore_value: no
+    initial_value: 'NAN'
+  - id: strefa5_pend_ms
+    type: uint32_t
+    restore_value: no
+    initial_value: '0'
+  - id: strefa5_try
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa5_cmd
+    type: std::string
+    restore_value: no
+
+
+
+interval:
+  # odbior i dekodowanie ramek z B2
+  - interval: 20ms
+    then:
+      - lambda: |-
+          {
+            bool net = techlink::dbg_server().loop();
+            bool want = net || id(dbg_enable).state;
+            techlink::link_task().set_debug(want);
+            techlink::DbgFrame df; int nlog = 0;
+            while (want && nlog < 12 && techlink::link_task().pop_debug(df)) {
+              std::string l = techlink::dbg_format(df.line, df.us, df.f); nlog++;
+              if (net) techlink::dbg_server().line("[D][f:000]: " + l);
+              if (id(dbg_enable).state) ESP_LOGD("f", "%s", l.c_str());
+            }
+          }
+          techlink::Msg msg;
+          while (techlink::link_task().pop(msg)) {
+            if (msg.type != techlink::TYPE_TEXT) {
+              ESP_LOGI("tech", "wiadomosc binarna sterownika: %s", format_hex_pretty(msg.data).c_str());
+              continue;
+            }
+            std::string t(msg.data.begin(), msg.data.end());
+            if (t.empty()) continue;
+            ESP_LOGD("tech", "tekst: %s", t.c_str());
+            id(rs_last_text).publish_state(t.substr(0, 250));
+            for (auto &z : techrs::parse_listwy(t)) {
+              switch (z.id) {
+                case 1109:
+                  id(strefa1_cur).publish_state(z.has_sensor ? z.cur : NAN); id(strefa1_set).publish_state(z.set);
+                  id(strefa1_grzeje).publish_state(z.flags & 1); id(strefa1_grzanie_wyl).publish_state(z.flags & 16);
+                  id(strefa1_brak_czujnika).publish_state(!z.has_sensor); id(strefa1_wlaczona).publish_state(!z.off);
+                  id(tryb_chlodzenia).publish_state(z.flags & 8);
+                  if (std::isnan(id(strefa1_pend))) { id(strefa1_zadaj).publish_state(z.set); }
+                  else if (fabsf(z.set - id(strefa1_pend)) < 0.05f) { char b[96]; float eff = id(strefa1_set).state; if (!std::isnan(eff) && fabsf(eff - (z.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (z.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (z.set)); id(strefa1_status).publish_state(b); id(strefa1_pend) = NAN; id(strefa1_oczekuje).publish_state(false); id(strefa1_blad).publish_state(false); id(strefa1_zadaj).publish_state(z.set); }
+                  else if (millis() - id(strefa1_pend_ms) > 8000) { if (id(strefa1_try) < 6) { id(strefa1_try)++; id(strefa1_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa1_pend), id(strefa1_try)); id(strefa1_status).publish_state(b); id(wyslij_tekst).execute(id(strefa1_cmd)); } else { char b[96]; if (std::isnan(id(strefa1_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa1_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa1_pend), id(strefa1_set).state); id(strefa1_status).publish_state(b); id(strefa1_blad).publish_state(true); ESP_LOGE("tech", "strefa1: %s", b); id(strefa1_pend) = NAN; id(strefa1_oczekuje).publish_state(false); if (!std::isnan(id(strefa1_set).state)) id(strefa1_zadaj).publish_state(id(strefa1_set).state); } }
+                  break;
+                case 1114:
+                  id(strefa2_cur).publish_state(z.has_sensor ? z.cur : NAN); id(strefa2_set).publish_state(z.set);
+                  id(strefa2_grzeje).publish_state(z.flags & 1); id(strefa2_grzanie_wyl).publish_state(z.flags & 16);
+                  id(strefa2_brak_czujnika).publish_state(!z.has_sensor); id(strefa2_wlaczona).publish_state(!z.off);
+                  id(tryb_chlodzenia).publish_state(z.flags & 8);
+                  if (std::isnan(id(strefa2_pend))) { id(strefa2_zadaj).publish_state(z.set); }
+                  else if (fabsf(z.set - id(strefa2_pend)) < 0.05f) { char b[96]; float eff = id(strefa2_set).state; if (!std::isnan(eff) && fabsf(eff - (z.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (z.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (z.set)); id(strefa2_status).publish_state(b); id(strefa2_pend) = NAN; id(strefa2_oczekuje).publish_state(false); id(strefa2_blad).publish_state(false); id(strefa2_zadaj).publish_state(z.set); }
+                  else if (millis() - id(strefa2_pend_ms) > 8000) { if (id(strefa2_try) < 6) { id(strefa2_try)++; id(strefa2_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa2_pend), id(strefa2_try)); id(strefa2_status).publish_state(b); id(wyslij_tekst).execute(id(strefa2_cmd)); } else { char b[96]; if (std::isnan(id(strefa2_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa2_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa2_pend), id(strefa2_set).state); id(strefa2_status).publish_state(b); id(strefa2_blad).publish_state(true); ESP_LOGE("tech", "strefa2: %s", b); id(strefa2_pend) = NAN; id(strefa2_oczekuje).publish_state(false); if (!std::isnan(id(strefa2_set).state)) id(strefa2_zadaj).publish_state(id(strefa2_set).state); } }
+                  break;
+                case 1119:
+                  id(strefa3_cur).publish_state(z.has_sensor ? z.cur : NAN); id(strefa3_set).publish_state(z.set);
+                  id(strefa3_grzeje).publish_state(z.flags & 1); id(strefa3_grzanie_wyl).publish_state(z.flags & 16);
+                  id(strefa3_brak_czujnika).publish_state(!z.has_sensor); id(strefa3_wlaczona).publish_state(!z.off);
+                  id(tryb_chlodzenia).publish_state(z.flags & 8);
+                  if (std::isnan(id(strefa3_pend))) { id(strefa3_zadaj).publish_state(z.set); }
+                  else if (fabsf(z.set - id(strefa3_pend)) < 0.05f) { char b[96]; float eff = id(strefa3_set).state; if (!std::isnan(eff) && fabsf(eff - (z.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (z.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (z.set)); id(strefa3_status).publish_state(b); id(strefa3_pend) = NAN; id(strefa3_oczekuje).publish_state(false); id(strefa3_blad).publish_state(false); id(strefa3_zadaj).publish_state(z.set); }
+                  else if (millis() - id(strefa3_pend_ms) > 8000) { if (id(strefa3_try) < 6) { id(strefa3_try)++; id(strefa3_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa3_pend), id(strefa3_try)); id(strefa3_status).publish_state(b); id(wyslij_tekst).execute(id(strefa3_cmd)); } else { char b[96]; if (std::isnan(id(strefa3_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa3_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa3_pend), id(strefa3_set).state); id(strefa3_status).publish_state(b); id(strefa3_blad).publish_state(true); ESP_LOGE("tech", "strefa3: %s", b); id(strefa3_pend) = NAN; id(strefa3_oczekuje).publish_state(false); if (!std::isnan(id(strefa3_set).state)) id(strefa3_zadaj).publish_state(id(strefa3_set).state); } }
+                  break;
+                case 1124:
+                  id(strefa4_cur).publish_state(z.has_sensor ? z.cur : NAN); id(strefa4_set).publish_state(z.set);
+                  id(strefa4_grzeje).publish_state(z.flags & 1); id(strefa4_grzanie_wyl).publish_state(z.flags & 16);
+                  id(strefa4_brak_czujnika).publish_state(!z.has_sensor); id(strefa4_wlaczona).publish_state(!z.off);
+                  id(tryb_chlodzenia).publish_state(z.flags & 8);
+                  if (std::isnan(id(strefa4_pend))) { id(strefa4_zadaj).publish_state(z.set); }
+                  else if (fabsf(z.set - id(strefa4_pend)) < 0.05f) { char b[96]; float eff = id(strefa4_set).state; if (!std::isnan(eff) && fabsf(eff - (z.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (z.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (z.set)); id(strefa4_status).publish_state(b); id(strefa4_pend) = NAN; id(strefa4_oczekuje).publish_state(false); id(strefa4_blad).publish_state(false); id(strefa4_zadaj).publish_state(z.set); }
+                  else if (millis() - id(strefa4_pend_ms) > 8000) { if (id(strefa4_try) < 6) { id(strefa4_try)++; id(strefa4_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa4_pend), id(strefa4_try)); id(strefa4_status).publish_state(b); id(wyslij_tekst).execute(id(strefa4_cmd)); } else { char b[96]; if (std::isnan(id(strefa4_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa4_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa4_pend), id(strefa4_set).state); id(strefa4_status).publish_state(b); id(strefa4_blad).publish_state(true); ESP_LOGE("tech", "strefa4: %s", b); id(strefa4_pend) = NAN; id(strefa4_oczekuje).publish_state(false); if (!std::isnan(id(strefa4_set).state)) id(strefa4_zadaj).publish_state(id(strefa4_set).state); } }
+                  break;
+                case 1129:
+                  id(strefa5_cur).publish_state(z.has_sensor ? z.cur : NAN); id(strefa5_set).publish_state(z.set);
+                  id(strefa5_grzeje).publish_state(z.flags & 1); id(strefa5_grzanie_wyl).publish_state(z.flags & 16);
+                  id(strefa5_brak_czujnika).publish_state(!z.has_sensor); id(strefa5_wlaczona).publish_state(!z.off);
+                  id(tryb_chlodzenia).publish_state(z.flags & 8);
+                  if (std::isnan(id(strefa5_pend))) { id(strefa5_zadaj).publish_state(z.set); }
+                  else if (fabsf(z.set - id(strefa5_pend)) < 0.05f) { char b[96]; float eff = id(strefa5_set).state; if (!std::isnan(eff) && fabsf(eff - (z.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (z.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (z.set)); id(strefa5_status).publish_state(b); id(strefa5_pend) = NAN; id(strefa5_oczekuje).publish_state(false); id(strefa5_blad).publish_state(false); id(strefa5_zadaj).publish_state(z.set); }
+                  else if (millis() - id(strefa5_pend_ms) > 8000) { if (id(strefa5_try) < 6) { id(strefa5_try)++; id(strefa5_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa5_pend), id(strefa5_try)); id(strefa5_status).publish_state(b); id(wyslij_tekst).execute(id(strefa5_cmd)); } else { char b[96]; if (std::isnan(id(strefa5_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa5_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa5_pend), id(strefa5_set).state); id(strefa5_status).publish_state(b); id(strefa5_blad).publish_state(true); ESP_LOGE("tech", "strefa5: %s", b); id(strefa5_pend) = NAN; id(strefa5_oczekuje).publish_state(false); if (!std::isnan(id(strefa5_set).state)) id(strefa5_zadaj).publish_state(id(strefa5_set).state); } }
+                  break;
+                default: ESP_LOGW("tech", "nieznana strefa %d: %.1f/%.1f", z.id, z.cur, z.set);
+              }
+            }
+            for (auto &m : techrs::parse_modes(t)) {
+              std::string s = techrs::mode_name(m.mode);
+              if (m.mode == 4) s += " (" + std::to_string(m.time) + " min)";
+              switch (m.zone_id) {
+                case 1109: id(strefa1_tryb).publish_state(s); if (!std::isnan(id(strefa1_pend)) && fabsf(m.set - id(strefa1_pend)) < 0.05f) { char b[96]; float eff = id(strefa1_set).state; if (!std::isnan(eff) && fabsf(eff - (m.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (m.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (m.set)); id(strefa1_status).publish_state(b); id(strefa1_pend) = NAN; id(strefa1_oczekuje).publish_state(false); id(strefa1_blad).publish_state(false); id(strefa1_zadaj).publish_state(m.set); } break;
+                case 1114: id(strefa2_tryb).publish_state(s); if (!std::isnan(id(strefa2_pend)) && fabsf(m.set - id(strefa2_pend)) < 0.05f) { char b[96]; float eff = id(strefa2_set).state; if (!std::isnan(eff) && fabsf(eff - (m.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (m.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (m.set)); id(strefa2_status).publish_state(b); id(strefa2_pend) = NAN; id(strefa2_oczekuje).publish_state(false); id(strefa2_blad).publish_state(false); id(strefa2_zadaj).publish_state(m.set); } break;
+                case 1119: id(strefa3_tryb).publish_state(s); if (!std::isnan(id(strefa3_pend)) && fabsf(m.set - id(strefa3_pend)) < 0.05f) { char b[96]; float eff = id(strefa3_set).state; if (!std::isnan(eff) && fabsf(eff - (m.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (m.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (m.set)); id(strefa3_status).publish_state(b); id(strefa3_pend) = NAN; id(strefa3_oczekuje).publish_state(false); id(strefa3_blad).publish_state(false); id(strefa3_zadaj).publish_state(m.set); } break;
+                case 1124: id(strefa4_tryb).publish_state(s); if (!std::isnan(id(strefa4_pend)) && fabsf(m.set - id(strefa4_pend)) < 0.05f) { char b[96]; float eff = id(strefa4_set).state; if (!std::isnan(eff) && fabsf(eff - (m.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (m.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (m.set)); id(strefa4_status).publish_state(b); id(strefa4_pend) = NAN; id(strefa4_oczekuje).publish_state(false); id(strefa4_blad).publish_state(false); id(strefa4_zadaj).publish_state(m.set); } break;
+                case 1129: id(strefa5_tryb).publish_state(s); if (!std::isnan(id(strefa5_pend)) && fabsf(m.set - id(strefa5_pend)) < 0.05f) { char b[96]; float eff = id(strefa5_set).state; if (!std::isnan(eff) && fabsf(eff - (m.set)) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) (m.set), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) (m.set)); id(strefa5_status).publish_state(b); id(strefa5_pend) = NAN; id(strefa5_oczekuje).publish_state(false); id(strefa5_blad).publish_state(false); id(strefa5_zadaj).publish_state(m.set); } break;
+                default: break;
+              }
+            }
+            for (auto &n : techrs::parse_names(t)) {
+              switch (n.zone_id) {
+                case 1109: id(strefa1_nazwa).publish_state(n.name); break;
+                case 1114: id(strefa2_nazwa).publish_state(n.name); break;
+                case 1119: id(strefa3_nazwa).publish_state(n.name); break;
+                case 1124: id(strefa4_nazwa).publish_state(n.name); break;
+                case 1129: id(strefa5_nazwa).publish_state(n.name); break;
+                default: break;
+              }
+            }
+            {
+              int wm = techrs::parse_work_mode(t);
+              static const char *WM[4] = {"Normalny", "Urlopowy", "Ekonomiczny", "Komfortowy"};
+              if (wm >= 0 && wm <= 3) id(ster_tryb_pracy).publish_state(WM[wm]);
+            }
+            for (auto &r : techrs::parse_su(t)) {
+              if (r.id == 1154) id(ster_wersja).publish_state(r.value);
+              else if (r.id == 1000) id(wyj_styk).publish_state(r.value == "1");
+              else if (r.id == 1002) id(wyj_pompa).publish_state(r.value == "1");
+            }
+            for (auto &m : techrs::parse_menu(t)) {
+              if (m.type != 2 && m.type != 3) continue;   // uklad pol potwierdzony tylko dla pozycji liczbowych
+              switch (m.id) {
+                case 1008: if (!std::isnan(id(strefa1_pend)) && fabsf(m.value / 10.0f - id(strefa1_pend)) < 0.05f) { char b[96]; float eff = id(strefa1_set).state; if (!std::isnan(eff) && fabsf(eff - ((m.value / 10.0f))) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) ((m.value / 10.0f)), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) ((m.value / 10.0f))); id(strefa1_status).publish_state(b); id(strefa1_pend) = NAN; id(strefa1_oczekuje).publish_state(false); id(strefa1_blad).publish_state(false); id(strefa1_zadaj).publish_state((m.value / 10.0f)); } break;
+                case 1020: if (!std::isnan(id(strefa2_pend)) && fabsf(m.value / 10.0f - id(strefa2_pend)) < 0.05f) { char b[96]; float eff = id(strefa2_set).state; if (!std::isnan(eff) && fabsf(eff - ((m.value / 10.0f))) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) ((m.value / 10.0f)), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) ((m.value / 10.0f))); id(strefa2_status).publish_state(b); id(strefa2_pend) = NAN; id(strefa2_oczekuje).publish_state(false); id(strefa2_blad).publish_state(false); id(strefa2_zadaj).publish_state((m.value / 10.0f)); } break;
+                case 1032: if (!std::isnan(id(strefa3_pend)) && fabsf(m.value / 10.0f - id(strefa3_pend)) < 0.05f) { char b[96]; float eff = id(strefa3_set).state; if (!std::isnan(eff) && fabsf(eff - ((m.value / 10.0f))) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) ((m.value / 10.0f)), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) ((m.value / 10.0f))); id(strefa3_status).publish_state(b); id(strefa3_pend) = NAN; id(strefa3_oczekuje).publish_state(false); id(strefa3_blad).publish_state(false); id(strefa3_zadaj).publish_state((m.value / 10.0f)); } break;
+                case 1044: if (!std::isnan(id(strefa4_pend)) && fabsf(m.value / 10.0f - id(strefa4_pend)) < 0.05f) { char b[96]; float eff = id(strefa4_set).state; if (!std::isnan(eff) && fabsf(eff - ((m.value / 10.0f))) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) ((m.value / 10.0f)), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) ((m.value / 10.0f))); id(strefa4_status).publish_state(b); id(strefa4_pend) = NAN; id(strefa4_oczekuje).publish_state(false); id(strefa4_blad).publish_state(false); id(strefa4_zadaj).publish_state((m.value / 10.0f)); } break;
+                case 1056: if (!std::isnan(id(strefa5_pend)) && fabsf(m.value / 10.0f - id(strefa5_pend)) < 0.05f) { char b[96]; float eff = id(strefa5_set).state; if (!std::isnan(eff) && fabsf(eff - ((m.value / 10.0f))) > 0.05f) snprintf(b, sizeof(b), "Zapisana %.1f, obowiazuje %.1f (tryb pracy sterownika)", (float) ((m.value / 10.0f)), eff); else snprintf(b, sizeof(b), "Potwierdzona %.1f", (float) ((m.value / 10.0f))); id(strefa5_status).publish_state(b); id(strefa5_pend) = NAN; id(strefa5_oczekuje).publish_state(false); id(strefa5_blad).publish_state(false); id(strefa5_zadaj).publish_state((m.value / 10.0f)); } break;
+              default: break;
+              }
+              switch (m.id) {
+                case 1012: id(strefa1_komfort).publish_state(m.value / 10.0f); break;
+                case 1013: id(strefa1_eko).publish_state(m.value / 10.0f); break;
+                case 1014: id(strefa1_urlop).publish_state(m.value / 10.0f); break;
+                case 1015: id(strefa1_kalibracja).publish_state(m.value / 10.0f); break;
+                case 1016: id(strefa1_histereza).publish_state(m.value / 10.0f); break;
+                case 1024: id(strefa2_komfort).publish_state(m.value / 10.0f); break;
+                case 1025: id(strefa2_eko).publish_state(m.value / 10.0f); break;
+                case 1026: id(strefa2_urlop).publish_state(m.value / 10.0f); break;
+                case 1027: id(strefa2_kalibracja).publish_state(m.value / 10.0f); break;
+                case 1028: id(strefa2_histereza).publish_state(m.value / 10.0f); break;
+                case 1036: id(strefa3_komfort).publish_state(m.value / 10.0f); break;
+                case 1037: id(strefa3_eko).publish_state(m.value / 10.0f); break;
+                case 1038: id(strefa3_urlop).publish_state(m.value / 10.0f); break;
+                case 1039: id(strefa3_kalibracja).publish_state(m.value / 10.0f); break;
+                case 1040: id(strefa3_histereza).publish_state(m.value / 10.0f); break;
+                case 1048: id(strefa4_komfort).publish_state(m.value / 10.0f); break;
+                case 1049: id(strefa4_eko).publish_state(m.value / 10.0f); break;
+                case 1050: id(strefa4_urlop).publish_state(m.value / 10.0f); break;
+                case 1051: id(strefa4_kalibracja).publish_state(m.value / 10.0f); break;
+                case 1052: id(strefa4_histereza).publish_state(m.value / 10.0f); break;
+                case 1060: id(strefa5_komfort).publish_state(m.value / 10.0f); break;
+                case 1061: id(strefa5_eko).publish_state(m.value / 10.0f); break;
+                case 1062: id(strefa5_urlop).publish_state(m.value / 10.0f); break;
+                case 1063: id(strefa5_kalibracja).publish_state(m.value / 10.0f); break;
+                case 1064: id(strefa5_histereza).publish_state(m.value / 10.0f); break;
+                case 1101: id(opozn_styk).publish_state(m.value / 1.0f); break;
+                case 1102: id(opozn_pompa).publish_state(m.value / 1.0f); break;
+                default: break;
+              }
+            }
+          }
+  # diagnostyka lacza
+  - interval: 10s
+    then:
+      - lambda: |-
+          auto st = techlink::link_task().stats();
+          id(rs_frames).publish_state(st.frames);
+          id(rs_link).publish_state(st.last_frame_ms != 0 && (millis() - st.last_frame_ms) < 5000);
+          ESP_LOGD("tech", "lacze: ramek %u, odpowiedzi %u, najdluzsza odpowiedz %u us, potwierdzen %u, identyfikatorow %u",
+                   st.frames, st.replies, st.max_reply_us, techlink::link_task().emu().acks_sent, techlink::link_task().emu().ids_sent);
+  # brak potwierdzenia nastawy w 10 s -> ponowienie (do 6 prob)
+  - interval: 2s
+    then:
+      - lambda: |-
+          if (!std::isnan(id(strefa1_pend)) && millis() - id(strefa1_pend_ms) > 10000) { if (id(strefa1_try) < 6) { id(strefa1_try)++; id(strefa1_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa1_pend), id(strefa1_try)); id(strefa1_status).publish_state(b); id(wyslij_tekst).execute(id(strefa1_cmd)); } else { char b[96]; if (std::isnan(id(strefa1_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa1_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa1_pend), id(strefa1_set).state); id(strefa1_status).publish_state(b); id(strefa1_blad).publish_state(true); ESP_LOGE("tech", "strefa1: %s", b); id(strefa1_pend) = NAN; id(strefa1_oczekuje).publish_state(false); if (!std::isnan(id(strefa1_set).state)) id(strefa1_zadaj).publish_state(id(strefa1_set).state); } }
+          if (!std::isnan(id(strefa2_pend)) && millis() - id(strefa2_pend_ms) > 10000) { if (id(strefa2_try) < 6) { id(strefa2_try)++; id(strefa2_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa2_pend), id(strefa2_try)); id(strefa2_status).publish_state(b); id(wyslij_tekst).execute(id(strefa2_cmd)); } else { char b[96]; if (std::isnan(id(strefa2_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa2_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa2_pend), id(strefa2_set).state); id(strefa2_status).publish_state(b); id(strefa2_blad).publish_state(true); ESP_LOGE("tech", "strefa2: %s", b); id(strefa2_pend) = NAN; id(strefa2_oczekuje).publish_state(false); if (!std::isnan(id(strefa2_set).state)) id(strefa2_zadaj).publish_state(id(strefa2_set).state); } }
+          if (!std::isnan(id(strefa3_pend)) && millis() - id(strefa3_pend_ms) > 10000) { if (id(strefa3_try) < 6) { id(strefa3_try)++; id(strefa3_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa3_pend), id(strefa3_try)); id(strefa3_status).publish_state(b); id(wyslij_tekst).execute(id(strefa3_cmd)); } else { char b[96]; if (std::isnan(id(strefa3_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa3_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa3_pend), id(strefa3_set).state); id(strefa3_status).publish_state(b); id(strefa3_blad).publish_state(true); ESP_LOGE("tech", "strefa3: %s", b); id(strefa3_pend) = NAN; id(strefa3_oczekuje).publish_state(false); if (!std::isnan(id(strefa3_set).state)) id(strefa3_zadaj).publish_state(id(strefa3_set).state); } }
+          if (!std::isnan(id(strefa4_pend)) && millis() - id(strefa4_pend_ms) > 10000) { if (id(strefa4_try) < 6) { id(strefa4_try)++; id(strefa4_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa4_pend), id(strefa4_try)); id(strefa4_status).publish_state(b); id(wyslij_tekst).execute(id(strefa4_cmd)); } else { char b[96]; if (std::isnan(id(strefa4_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa4_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa4_pend), id(strefa4_set).state); id(strefa4_status).publish_state(b); id(strefa4_blad).publish_state(true); ESP_LOGE("tech", "strefa4: %s", b); id(strefa4_pend) = NAN; id(strefa4_oczekuje).publish_state(false); if (!std::isnan(id(strefa4_set).state)) id(strefa4_zadaj).publish_state(id(strefa4_set).state); } }
+          if (!std::isnan(id(strefa5_pend)) && millis() - id(strefa5_pend_ms) > 10000) { if (id(strefa5_try) < 6) { id(strefa5_try)++; id(strefa5_pend_ms) = millis(); char b[72]; snprintf(b, sizeof(b), "Ponawiam %.1f (proba %d z 6)", id(strefa5_pend), id(strefa5_try)); id(strefa5_status).publish_state(b); id(wyslij_tekst).execute(id(strefa5_cmd)); } else { char b[96]; if (std::isnan(id(strefa5_set).state)) snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob)", id(strefa5_pend)); else snprintf(b, sizeof(b), "BLAD: sterownik nie przyjal %.1f (6 prob), zostaje %.1f", id(strefa5_pend), id(strefa5_set).state); id(strefa5_status).publish_state(b); id(strefa5_blad).publish_state(true); ESP_LOGE("tech", "strefa5: %s", b); id(strefa5_pend) = NAN; id(strefa5_oczekuje).publish_state(false); if (!std::isnan(id(strefa5_set).state)) id(strefa5_zadaj).publish_state(id(strefa5_set).state); } }
+# ETAP B: czas dla sterownika. Modul ST-505 wysyla sterownikowi czas lokalny co godzine (ramka 0a 16 00 ...);
+# bez tego zegar sterownika (a wiec harmonogramy) z czasem sie rozjedzie. Zrodlo: SNTP (potrzebny dostep do serwera czasu).
+time:
+  - platform: sntp
+    id: czas_sntp
+    timezone: Europe/Warsaw
+    on_time_sync:
+      then:
+        - lambda: |-
+            static bool first = true;
+            if (first && id(tx_enable).state) { first = false; techlink::link_task().send_time(id(czas_sntp).now().timestamp + ESPTime::timezone_offset()); }
+    on_time:
+      - seconds: 30
+        minutes: 16
+        then:
+          - lambda: |-
+              if (id(tx_enable).state && id(czas_sntp).now().is_valid())
+                techlink::link_task().send_time(id(czas_sntp).now().timestamp + ESPTime::timezone_offset());
+

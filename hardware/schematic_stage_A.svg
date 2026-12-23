@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" font-family="Segoe UI,Arial">
+<rect width="900" height="540" fill="#fafafa"/>
+<text x="450.0" y="32" font-family="Segoe UI,Arial" font-size="18" fill="#2a8a2a" font-weight="bold" text-anchor="middle">ETAP A - POSLUCH  (modul ST-505 WPIETY, ESP tylko czyta)</text>
+<rect x="40" y="80" width="170" height="300" rx="8" fill="#eef3ff" stroke="#3355aa" stroke-width="2"/>
+<text x="125" y="106" font-family="Segoe UI,Arial" font-size="15" fill="#3355aa" font-weight="bold" text-anchor="middle">RJ12 od L-7</text>
+<line x1="190" y1="140" x2="210" y2="140" stroke="#555" stroke-width="2" />
+<circle cx="210" cy="140" r="4" fill="#222"/>
+<text x="55" y="132" font-family="Segoe UI,Arial" font-size="13" fill="#555" font-weight="bold" text-anchor="start">T2/T3 GND</text>
+<line x1="190" y1="190" x2="210" y2="190" stroke="#117a11" stroke-width="2" />
+<circle cx="210" cy="190" r="4" fill="#222"/>
+<text x="55" y="182" font-family="Segoe UI,Arial" font-size="13" fill="#117a11" font-weight="bold" text-anchor="start">B2 (L-7-&gt;ESP)</text>
+<line x1="190" y1="260" x2="210" y2="260" stroke="#b05a00" stroke-width="2" />
+<circle cx="210" cy="260" r="4" fill="#222"/>
+<text x="55" y="252" font-family="Segoe UI,Arial" font-size="13" fill="#b05a00" font-weight="bold" text-anchor="start">B3 (ESP-&gt;L-7)</text>
+<rect x="690" y="80" width="170" height="300" rx="8" fill="#eafbea" stroke="#2a8a2a" stroke-width="2"/>
+<text x="775" y="106" font-family="Segoe UI,Arial" font-size="14" fill="#2a8a2a" font-weight="bold" text-anchor="middle">ESP32-POE-ISO</text>
+<text x="775" y="124" font-family="Segoe UI,Arial" font-size="11" fill="#555"  text-anchor="middle">(PoE)</text>
+<line x1="690" y1="140" x2="670" y2="140" stroke="#222" stroke-width="2" />
+<circle cx="670" cy="140" r="4" fill="#222"/>
+<text x="560" y="132" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">GND</text>
+<line x1="690" y1="190" x2="670" y2="190" stroke="#222" stroke-width="2" />
+<circle cx="670" cy="190" r="4" fill="#222"/>
+<text x="560" y="182" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">GPIO32 RX B2</text>
+<line x1="690" y1="260" x2="670" y2="260" stroke="#222" stroke-width="2" />
+<circle cx="670" cy="260" r="4" fill="#222"/>
+<text x="560" y="252" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">GPIO33 B3</text>
+<line x1="210" y1="140" x2="670" y2="140" stroke="#555" stroke-width="2" />
+<line x1="210" y1="190" x2="430" y2="190" stroke="#117a11" stroke-width="2" />
+<rect x="430" y="181" width="46" height="18" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="453" y="176" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="middle">R2 1k</text>
+<line x1="476" y1="190" x2="670" y2="190" stroke="#117a11" stroke-width="2" />
+<line x1="210" y1="260" x2="470" y2="260" stroke="#b05a00" stroke-width="2" />
+<rect x="470" y="251" width="46" height="18" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="493" y="246" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="middle">R5 10k</text>
+<line x1="516" y1="260" x2="670" y2="260" stroke="#b05a00" stroke-width="2" />
+<circle cx="590" cy="260" r="4" fill="#222"/>
+<line x1="590" y1="260" x2="590" y2="300" stroke="#b05a00" stroke-width="2" />
+<rect x="581" y="300" width="18" height="46" fill="#fff" stroke="#222" stroke-width="2"/>
+<text x="606" y="327" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="start">R6 5,1k</text>
+<line x1="590" y1="346" x2="590" y2="140" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="40" y="400" width="820" height="95" rx="8" fill="#fff" stroke="#bbb"/>
+<text x="58" y="426" font-family="Segoe UI,Arial" font-size="13" fill="#111" font-weight="bold" text-anchor="start">Lutujesz TYLKO: GND, B2-&gt;R2-&gt;GPIO32, B3-&gt;R5/R6-&gt;GPIO33.</text>
+<text x="58" y="448" font-family="Segoe UI,Arial" font-size="13" fill="#111"  text-anchor="start">BEZ R1, BEZ tranzystora, TX wylaczony w ESPHome. Modul zostaje wpiety i dalej steruje.</text>
+<text x="58" y="470" font-family="Segoe UI,Arial" font-size="13" fill="#2a8a2a" font-weight="bold" text-anchor="start">Cel: potwierdzic, ze ESP czyta te same ramki co nasz podsluch. Zero ryzyka dla instalacji.</text>
+</svg>
