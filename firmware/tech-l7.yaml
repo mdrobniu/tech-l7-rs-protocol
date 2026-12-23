@@ -5,7 +5,7 @@
 #   Ramki zgodne bajt w bajt z przechwyconymi z modulu, ale NADAWANIE Z ESP NIE BYLO JESZCZE TESTOWANE NA SPRZECIE.
 #   Uzywac po odlaczeniu modulu ST-509 - dwa nadajniki na B3 beda sie zderzac.
 # Pola nastaw/menu pokazuja ostatnia wyslana wartosc; sterownik odsyla stan na B2 tylko przy zmianach.
-# Podlaczenie: B2 --[1k..47k]--> GPIO32 ; B3 --[10k]--+--> GPIO33, +--[5,1k]--> GND ; masa -> GND (patrz hardware/README.md). +12 V nie podlaczac.
+# Podlaczenie: B2 --[1k..47k]--> GPIO32 ; B3 --[100k]--+--> GPIO33, +--[68k]--> GND ; masa RJ12 -> GND. +12 V nie podlaczac.
 # Schemat: docs/olimex_L7_polaczenie.md (Dodatek 4). Protokol: docs/RS_protocol_notes.md (sekcja 21).
 substitutions:
   name: tech-l7
@@ -1027,10 +1027,15 @@ text_sensor:
     id: strefa1_status
     name: "Strefa 1 status nastawy"
     icon: mdi:check-network-outline
+  # poprzednie (niestandardowe) nazwy strefy, najnowsza pierwsza; zapamietane w pamieci flash
   - platform: template
-    id: strefa1_nazwa
-    name: "Strefa 1 nazwa w sterowniku"
+    id: strefa1_hist_ts
+    name: "Strefa 1 poprzednie nazwy"
+    icon: mdi:history
     entity_category: diagnostic
+    update_interval: 300s
+    lambda: 'return id(strefa1_hist);'
+
   - platform: template
     id: strefa2_tryb
     name: "Strefa 2 tryb odczytany"
@@ -1039,10 +1044,15 @@ text_sensor:
     id: strefa2_status
     name: "Strefa 2 status nastawy"
     icon: mdi:check-network-outline
+  # poprzednie (niestandardowe) nazwy strefy, najnowsza pierwsza; zapamietane w pamieci flash
   - platform: template
-    id: strefa2_nazwa
-    name: "Strefa 2 nazwa w sterowniku"
+    id: strefa2_hist_ts
+    name: "Strefa 2 poprzednie nazwy"
+    icon: mdi:history
     entity_category: diagnostic
+    update_interval: 300s
+    lambda: 'return id(strefa2_hist);'
+
   - platform: template
     id: strefa3_tryb
     name: "Strefa 3 tryb odczytany"
@@ -1051,10 +1061,15 @@ text_sensor:
     id: strefa3_status
     name: "Strefa 3 status nastawy"
     icon: mdi:check-network-outline
+  # poprzednie (niestandardowe) nazwy strefy, najnowsza pierwsza; zapamietane w pamieci flash
   - platform: template
-    id: strefa3_nazwa
-    name: "Strefa 3 nazwa w sterowniku"
+    id: strefa3_hist_ts
+    name: "Strefa 3 poprzednie nazwy"
+    icon: mdi:history
     entity_category: diagnostic
+    update_interval: 300s
+    lambda: 'return id(strefa3_hist);'
+
   - platform: template
     id: strefa4_tryb
     name: "Strefa 4 tryb odczytany"
@@ -1063,10 +1078,15 @@ text_sensor:
     id: strefa4_status
     name: "Strefa 4 status nastawy"
     icon: mdi:check-network-outline
+  # poprzednie (niestandardowe) nazwy strefy, najnowsza pierwsza; zapamietane w pamieci flash
   - platform: template
-    id: strefa4_nazwa
-    name: "Strefa 4 nazwa w sterowniku"
+    id: strefa4_hist_ts
+    name: "Strefa 4 poprzednie nazwy"
+    icon: mdi:history
     entity_category: diagnostic
+    update_interval: 300s
+    lambda: 'return id(strefa4_hist);'
+
   - platform: template
     id: strefa5_tryb
     name: "Strefa 5 tryb odczytany"
@@ -1075,13 +1095,32 @@ text_sensor:
     id: strefa5_status
     name: "Strefa 5 status nastawy"
     icon: mdi:check-network-outline
+  # poprzednie (niestandardowe) nazwy strefy, najnowsza pierwsza; zapamietane w pamieci flash
   - platform: template
-    id: strefa5_nazwa
-    name: "Strefa 5 nazwa w sterowniku"
+    id: strefa5_hist_ts
+    name: "Strefa 5 poprzednie nazwy"
+    icon: mdi:history
     entity_category: diagnostic
+    update_interval: 300s
+    lambda: 'return id(strefa5_hist);'
+
   - platform: template
     id: ster_wersja
     name: "Wersja sterownika"
+    entity_category: diagnostic
+  # Odcisk sterownika = nazwa + ostatnie pole rekordu wersji (stale dla danej listwy; czy unikalne dla egzemplarza - nie wiadomo).
+  # Zapamietany w pamieci flash; gdy po podlaczeniu przyjdzie inny, "Zmiana sterownika" pokazuje poprzedni odcisk.
+  - platform: template
+    id: ster_odcisk_ts
+    name: "Sterownik odcisk"
+    icon: mdi:fingerprint
+    entity_category: diagnostic
+    update_interval: 300s
+    lambda: 'return id(ster_odcisk);'
+  - platform: template
+    id: ster_zmiana
+    name: "Zmiana sterownika"
+    icon: mdi:swap-horizontal
     entity_category: diagnostic
   - platform: template
     id: ster_tryb_pracy
@@ -1224,7 +1263,167 @@ binary_sensor:
     name: "Pompa"
     device_class: running
 
+# Nazwy stref: wartosc przychodzi ze sterownika (rekord 200, po synchronizacji albo zmianie nazwy). Wpisanie nowej nazwy
+# wysyla ja do sterownika (wymaga wlaczonego nadawania); pole zmienia sie dopiero, gdy sterownik odesle nowa nazwe.
+text:
+  - platform: template
+    id: strefa1_nazwa
+    name: "Strefa 1 nazwa"
+    icon: mdi:rename
+    mode: text
+    min_length: 1
+    max_length: 36
+    initial_value: "Strefa 1"
+    restore_value: true
+    optimistic: false
+    set_action:
+      - lambda: |-
+          // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (!id(strefa1_nazwa_ok)) { ESP_LOGW("tech", "Strefa 1: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
+          if (x == id(strefa1_nazwa).state) return;
+          ESP_LOGI("tech", "Strefa 1: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa1_nazwa).state.c_str(), x.c_str());
+          id(wyslij_tekst).execute(techrs::zone_name_text(1109, x, id(strefa1_ikona)));
+  - platform: template
+    id: strefa2_nazwa
+    name: "Strefa 2 nazwa"
+    icon: mdi:rename
+    mode: text
+    min_length: 1
+    max_length: 36
+    initial_value: "Strefa 2"
+    restore_value: true
+    optimistic: false
+    set_action:
+      - lambda: |-
+          // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (!id(strefa2_nazwa_ok)) { ESP_LOGW("tech", "Strefa 2: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
+          if (x == id(strefa2_nazwa).state) return;
+          ESP_LOGI("tech", "Strefa 2: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa2_nazwa).state.c_str(), x.c_str());
+          id(wyslij_tekst).execute(techrs::zone_name_text(1114, x, id(strefa2_ikona)));
+  - platform: template
+    id: strefa3_nazwa
+    name: "Strefa 3 nazwa"
+    icon: mdi:rename
+    mode: text
+    min_length: 1
+    max_length: 36
+    initial_value: "Strefa 3"
+    restore_value: true
+    optimistic: false
+    set_action:
+      - lambda: |-
+          // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (!id(strefa3_nazwa_ok)) { ESP_LOGW("tech", "Strefa 3: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
+          if (x == id(strefa3_nazwa).state) return;
+          ESP_LOGI("tech", "Strefa 3: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa3_nazwa).state.c_str(), x.c_str());
+          id(wyslij_tekst).execute(techrs::zone_name_text(1119, x, id(strefa3_ikona)));
+  - platform: template
+    id: strefa4_nazwa
+    name: "Strefa 4 nazwa"
+    icon: mdi:rename
+    mode: text
+    min_length: 1
+    max_length: 36
+    initial_value: "Strefa 4"
+    restore_value: true
+    optimistic: false
+    set_action:
+      - lambda: |-
+          // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (!id(strefa4_nazwa_ok)) { ESP_LOGW("tech", "Strefa 4: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
+          if (x == id(strefa4_nazwa).state) return;
+          ESP_LOGI("tech", "Strefa 4: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa4_nazwa).state.c_str(), x.c_str());
+          id(wyslij_tekst).execute(techrs::zone_name_text(1124, x, id(strefa4_ikona)));
+  - platform: template
+    id: strefa5_nazwa
+    name: "Strefa 5 nazwa"
+    icon: mdi:rename
+    mode: text
+    min_length: 1
+    max_length: 36
+    initial_value: "Strefa 5"
+    restore_value: true
+    optimistic: false
+    set_action:
+      - lambda: |-
+          // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (!id(strefa5_nazwa_ok)) { ESP_LOGW("tech", "Strefa 5: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }
+          if (x == id(strefa5_nazwa).state) return;
+          ESP_LOGI("tech", "Strefa 5: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id(strefa5_nazwa).state.c_str(), x.c_str());
+          id(wyslij_tekst).execute(techrs::zone_name_text(1129, x, id(strefa5_ikona)));
+
 globals:
+  - id: ster_odcisk
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 40
+    initial_value: '""'
+  - id: strefa1_ikona
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa1_nazwa_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: strefa1_hist
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 120
+    initial_value: '""'
+  - id: strefa2_ikona
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa2_nazwa_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: strefa2_hist
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 120
+    initial_value: '""'
+  - id: strefa3_ikona
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa3_nazwa_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: strefa3_hist
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 120
+    initial_value: '""'
+  - id: strefa4_ikona
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa4_nazwa_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: strefa4_hist
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 120
+    initial_value: '""'
+  - id: strefa5_ikona
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: strefa5_nazwa_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: strefa5_hist
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 120
+    initial_value: '""'
+
   - id: last_frame_ms
     type: uint32_t
     restore_value: no
@@ -1391,11 +1590,11 @@ interval:
             }
             for (auto &n : techrs::parse_names(t)) {
               switch (n.zone_id) {
-                case 1109: id(strefa1_nazwa).publish_state(n.name); break;
-                case 1114: id(strefa2_nazwa).publish_state(n.name); break;
-                case 1119: id(strefa3_nazwa).publish_state(n.name); break;
-                case 1124: id(strefa4_nazwa).publish_state(n.name); break;
-                case 1129: id(strefa5_nazwa).publish_state(n.name); break;
+                case 1109: { id(strefa1_ikona) = n.icon; id(strefa1_nazwa_ok) = true; std::string old = id(strefa1_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 1" && id(strefa1_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa1_hist).empty() ? "" : " | " + id(strefa1_hist)); if (h.size() > 110) h.resize(110); id(strefa1_hist) = h; id(strefa1_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 1: nazwa ze sterownika: %s", n.name.c_str()); id(strefa1_nazwa).publish_state(n.name); } } break;
+                case 1114: { id(strefa2_ikona) = n.icon; id(strefa2_nazwa_ok) = true; std::string old = id(strefa2_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 2" && id(strefa2_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa2_hist).empty() ? "" : " | " + id(strefa2_hist)); if (h.size() > 110) h.resize(110); id(strefa2_hist) = h; id(strefa2_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 2: nazwa ze sterownika: %s", n.name.c_str()); id(strefa2_nazwa).publish_state(n.name); } } break;
+                case 1119: { id(strefa3_ikona) = n.icon; id(strefa3_nazwa_ok) = true; std::string old = id(strefa3_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 3" && id(strefa3_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa3_hist).empty() ? "" : " | " + id(strefa3_hist)); if (h.size() > 110) h.resize(110); id(strefa3_hist) = h; id(strefa3_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 3: nazwa ze sterownika: %s", n.name.c_str()); id(strefa3_nazwa).publish_state(n.name); } } break;
+                case 1124: { id(strefa4_ikona) = n.icon; id(strefa4_nazwa_ok) = true; std::string old = id(strefa4_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 4" && id(strefa4_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa4_hist).empty() ? "" : " | " + id(strefa4_hist)); if (h.size() > 110) h.resize(110); id(strefa4_hist) = h; id(strefa4_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 4: nazwa ze sterownika: %s", n.name.c_str()); id(strefa4_nazwa).publish_state(n.name); } } break;
+                case 1129: { id(strefa5_ikona) = n.icon; id(strefa5_nazwa_ok) = true; std::string old = id(strefa5_nazwa).state; if (old != n.name) { if (!old.empty() && old != "Strefa 5" && id(strefa5_hist).rfind(old, 0) != 0) { std::string h = old + (id(strefa5_hist).empty() ? "" : " | " + id(strefa5_hist)); if (h.size() > 110) h.resize(110); id(strefa5_hist) = h; id(strefa5_hist_ts).publish_state(h); } ESP_LOGI("tech", "Strefa 5: nazwa ze sterownika: %s", n.name.c_str()); id(strefa5_nazwa).publish_state(n.name); } } break;
                 default: break;
               }
             }
@@ -1405,7 +1604,19 @@ interval:
               if (wm >= 0 && wm <= 3) id(ster_tryb_pracy).publish_state(WM[wm]);
             }
             for (auto &r : techrs::parse_su(t)) {
-              if (r.id == 1154) id(ster_wersja).publish_state(r.value);
+              if (r.id == 1154) {
+                id(ster_wersja).publish_state(r.value);
+                if (!r.ident.empty() && r.ident != id(ster_odcisk)) {
+                  if (id(ster_odcisk).empty()) id(ster_zmiana).publish_state("nie (pierwszy sterownik)");
+                  else {
+                    // inna listwa niz ostatnio: nazwy stref trzeba odebrac od nowa, zanim pozwolimy je zmieniac
+                    ESP_LOGW("tech", "Inny sterownik: bylo %s, jest %s", id(ster_odcisk).c_str(), r.ident.c_str());
+                    id(ster_zmiana).publish_state("TAK, poprzedni: " + id(ster_odcisk));
+                    id(strefa1_nazwa_ok) = false; id(strefa2_nazwa_ok) = false; id(strefa3_nazwa_ok) = false; id(strefa4_nazwa_ok) = false; id(strefa5_nazwa_ok) = false;
+                  }
+                  id(ster_odcisk) = r.ident; id(ster_odcisk_ts).publish_state(r.ident);
+                }
+              }
               else if (r.id == 1000) id(wyj_styk).publish_state(r.value == "1");
               else if (r.id == 1002) id(wyj_pompa).publish_state(r.value == "1");
             }

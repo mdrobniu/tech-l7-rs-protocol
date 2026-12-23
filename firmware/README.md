@@ -33,3 +33,19 @@ esphome compile tech-l7.yaml
   **PL.** Konfiguracja nie ma klucza szyfrowania API ani hasła OTA. Dodaj własne przed użyciem we wspólnej sieci.
 - **EN.** Transmit is off by default and must stay off while the original module is connected.
   **PL.** Nadawanie jest domyślnie wyłączone i musi takie pozostać, gdy oryginalny moduł jest podłączony.
+
+## Zone names and controller fingerprint / Nazwy stref i odcisk sterownika
+
+- **EN.** Entities are named "Strefa 1" … "Strefa 5" (ESPHome cannot rename entities at run time). The real zone name
+  is the value of the text field "Strefa N nazwa": it is taken from the controller (record 200) and kept across
+  restarts. Typing a new name sends it to the controller; the field changes only when the controller sends the new
+  name back. Renaming is allowed only after the zone's name has been received from the controller. Previous
+  non-default names are kept in "Strefa N poprzednie nazwy". The controller fingerprint (name + last field of the
+  version record) is stored; a different one after reconnecting is reported in "Zmiana sterownika". Whether that field
+  is unique per unit is not known.
+- **PL.** Encje nazywają się „Strefa 1" … „Strefa 5" (ESPHome nie zmienia nazw encji w czasie pracy). Prawdziwa nazwa
+  strefy jest wartością pola „Strefa N nazwa": pochodzi ze sterownika (rekord 200) i jest pamiętana po restarcie.
+  Wpisanie nowej nazwy wysyła ją do sterownika; pole zmienia się dopiero, gdy sterownik odeśle nową nazwę. Zmiana jest
+  dozwolona dopiero po odebraniu nazwy strefy ze sterownika. Poprzednie niestandardowe nazwy są w „Strefa N poprzednie
+  nazwy". Odcisk sterownika (nazwa + ostatnie pole rekordu wersji) jest zapamiętany; inny po ponownym podłączeniu
+  pokazuje „Zmiana sterownika". Nie wiadomo, czy to pole jest unikalne dla egzemplarza.

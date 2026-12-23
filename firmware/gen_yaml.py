@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Generator tech-l7.yaml (5 stref x te same encje). Uzycie: python3 gen_yaml.py > tech-l7.yaml
-# (id encji, nazwa wyswietlana, id strefy w sterowniku) - nazwy zmien na wlasne / rename to your own
+# (id encji, nazwa encji, id strefy w sterowniku). Nazwy encji sa stale ("Strefa N"); prawdziwa nazwe strefy firmware pobiera
+# ze sterownika (rekord 200) i pokazuje w polu tekstowym "Strefa N nazwa" - wpisanie tam nowej nazwy zapisuje ja w sterowniku.
 ZONES=[('strefa1','Strefa 1',1109),('strefa2','Strefa 2',1114),('strefa3','Strefa 3',1119),('strefa4','Strefa 4',1124),('strefa5','Strefa 5',1129)]
 # id trybu = strefa+2, id harmonogramu lokalnego = strefa+4, pozycje menu strefy n (0..4) od 1005+12n
 GLOBAL_SCHED=[1149,1150,1151,1152,1153]
@@ -36,7 +37,7 @@ a('''# TECH L-7 - lokalny odczyt i sterowanie przez port RS (RJ12), plytka Olime
 #   Ramki zgodne bajt w bajt z przechwyconymi z modulu, ale NADAWANIE Z ESP NIE BYLO JESZCZE TESTOWANE NA SPRZECIE.
 #   Uzywac po odlaczeniu modulu ST-509 - dwa nadajniki na B3 beda sie zderzac.
 # Pola nastaw/menu pokazuja ostatnia wyslana wartosc; sterownik odsyla stan na B2 tylko przy zmianach.
-# Podlaczenie: B2 --[1k..47k]--> GPIO32 ; B3 --[10k]--+--> GPIO33, +--[5,1k]--> GND ; masa -> GND (patrz hardware/README.md). +12 V nie podlaczac.
+# Podlaczenie: B2 --[1k..47k]--> GPIO32 ; B3 --[100k]--+--> GPIO33, +--[68k]--> GND ; masa RJ12 -> GND. +12 V nie podlaczac.
 # Schemat: docs/olimex_L7_polaczenie.md (Dodatek 4). Protokol: docs/RS_protocol_notes.md (sekcja 21).
 substitutions:
   name: tech-l7
@@ -361,13 +362,32 @@ for k,n,z in ZONES:
     id: {k}_status
     name: "{n} status nastawy"
     icon: mdi:check-network-outline
+  # poprzednie (niestandardowe) nazwy strefy, najnowsza pierwsza; zapamietane w pamieci flash
   - platform: template
-    id: {k}_nazwa
-    name: "{n} nazwa w sterowniku"
-    entity_category: diagnostic''')
+    id: {k}_hist_ts
+    name: "{n} poprzednie nazwy"
+    icon: mdi:history
+    entity_category: diagnostic
+    update_interval: 300s
+    lambda: 'return id({k}_hist);'
+''')
 a('''  - platform: template
     id: ster_wersja
     name: "Wersja sterownika"
+    entity_category: diagnostic
+  # Odcisk sterownika = nazwa + ostatnie pole rekordu wersji (stale dla danej listwy; czy unikalne dla egzemplarza - nie wiadomo).
+  # Zapamietany w pamieci flash; gdy po podlaczeniu przyjdzie inny, "Zmiana sterownika" pokazuje poprzedni odcisk.
+  - platform: template
+    id: ster_odcisk_ts
+    name: "Sterownik odcisk"
+    icon: mdi:fingerprint
+    entity_category: diagnostic
+    update_interval: 300s
+    lambda: 'return id(ster_odcisk);'
+  - platform: template
+    id: ster_zmiana
+    name: "Zmiana sterownika"
+    icon: mdi:swap-horizontal
     entity_category: diagnostic
   - platform: template
     id: ster_tryb_pracy
@@ -415,7 +435,48 @@ a('''  - platform: template
     name: "Pompa"
     device_class: running''')
 a('''
+# Nazwy stref: wartosc przychodzi ze sterownika (rekord 200, po synchronizacji albo zmianie nazwy). Wpisanie nowej nazwy
+# wysyla ja do sterownika (wymaga wlaczonego nadawania); pole zmienia sie dopiero, gdy sterownik odesle nowa nazwe.
+text:''')
+for k,n,z in ZONES:
+    a(f'''  - platform: template
+    id: {k}_nazwa
+    name: "{n} nazwa"
+    icon: mdi:rename
+    mode: text
+    min_length: 1
+    max_length: 36
+    initial_value: "{n}"
+    restore_value: true
+    optimistic: false
+    set_action:
+      - lambda: |-
+          // zmiana dozwolona dopiero, gdy nazwa tej strefy zostala odebrana ze sterownika (znamy stan wyjsciowy i ikone)
+          if (!id({k}_nazwa_ok)) {{ ESP_LOGW("tech", "{n}: nazwa nie odebrana jeszcze ze sterownika - najpierw synchronizacja"); return; }}
+          if (x == id({k}_nazwa).state) return;
+          ESP_LOGI("tech", "{n}: zmiana nazwy '%s' -> '%s', czekam na potwierdzenie sterownika", id({k}_nazwa).state.c_str(), x.c_str());
+          id(wyslij_tekst).execute(techrs::zone_name_text({z}, x, id({k}_ikona)));''')
+a('''
 globals:
+  - id: ster_odcisk
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 40
+    initial_value: '""'
+'''+''.join(f'''  - id: {k}_ikona
+    type: int
+    restore_value: no
+    initial_value: '0'
+  - id: {k}_nazwa_ok
+    type: bool
+    restore_value: no
+    initial_value: 'false'
+  - id: {k}_hist
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 120
+    initial_value: '""'
+''' for k,n,z in ZONES)+'''
   - id: last_frame_ms
     type: uint32_t
     restore_value: no
@@ -482,7 +543,7 @@ a('''                default: break;
             for (auto &n : techrs::parse_names(t)) {
               switch (n.zone_id) {''')
 for k,n,z in ZONES:
-    a(f'                case {z}: id({k}_nazwa).publish_state(n.name); break;')
+    a(f'                case {z}: {{ id({k}_ikona) = n.icon; id({k}_nazwa_ok) = true; std::string old = id({k}_nazwa).state; if (old != n.name) {{ if (!old.empty() && old != "{n}" && id({k}_hist).rfind(old, 0) != 0) {{ std::string h = old + (id({k}_hist).empty() ? "" : " | " + id({k}_hist)); if (h.size() > 110) h.resize(110); id({k}_hist) = h; id({k}_hist_ts).publish_state(h); }} ESP_LOGI("tech", "{n}: nazwa ze sterownika: %s", n.name.c_str()); id({k}_nazwa).publish_state(n.name); }} }} break;')
 a('''                default: break;
               }
             }
@@ -492,7 +553,19 @@ a('''                default: break;
               if (wm >= 0 && wm <= 3) id(ster_tryb_pracy).publish_state(WM[wm]);
             }
             for (auto &r : techrs::parse_su(t)) {
-              if (r.id == 1154) id(ster_wersja).publish_state(r.value);
+              if (r.id == 1154) {
+                id(ster_wersja).publish_state(r.value);
+                if (!r.ident.empty() && r.ident != id(ster_odcisk)) {
+                  if (id(ster_odcisk).empty()) id(ster_zmiana).publish_state("nie (pierwszy sterownik)");
+                  else {
+                    // inna listwa niz ostatnio: nazwy stref trzeba odebrac od nowa, zanim pozwolimy je zmieniac
+                    ESP_LOGW("tech", "Inny sterownik: bylo %s, jest %s", id(ster_odcisk).c_str(), r.ident.c_str());
+                    id(ster_zmiana).publish_state("TAK, poprzedni: " + id(ster_odcisk));
+                    id(strefa1_nazwa_ok) = false; id(strefa2_nazwa_ok) = false; id(strefa3_nazwa_ok) = false; id(strefa4_nazwa_ok) = false; id(strefa5_nazwa_ok) = false;
+                  }
+                  id(ster_odcisk) = r.ident; id(ster_odcisk_ts).publish_state(r.ident);
+                }
+              }
               else if (r.id == 1000) id(wyj_styk).publish_state(r.value == "1");
               else if (r.id == 1002) id(wyj_pompa).publish_state(r.value == "1");
             }

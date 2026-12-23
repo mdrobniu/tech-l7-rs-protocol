@@ -154,14 +154,16 @@ inline int parse_work_mode(const std::string &text) {
   return -1;
 }
 // Rekordy SU: "1154,0,50,1,3.0.5,873,29,6,"L-7",XXXXXXXX" (wersja), "1000,0,11,1,STAN,1736,5" (styk), "1002,0,11,1,STAN,3089,17" (pompa)
-struct SuRec { int id; int type; std::string value; };
+struct SuRec { int id; int type; std::string value; std::string ident; };   // ident: dla rekordu wersji = nazwa + ostatnie pole
 inline std::vector<SuRec> parse_su(const std::string &text) {
   std::vector<SuRec> out;
   auto parts = split(text, '|');
   if (parts.size() < 4 || parts[0] != "SU") return out;
   for (size_t i = 3; i < parts.size(); i++) {
     auto f = split(parts[i], ',');
-    if (f.size() >= 5) { SuRec r; r.id = atoi(f[0].c_str()); r.type = atoi(f[2].c_str()); r.value = f[4]; out.push_back(r); }
+    if (f.size() >= 5) { SuRec r; r.id = atoi(f[0].c_str()); r.type = atoi(f[2].c_str()); r.value = f[4];
+      if (r.type == 50 && f.size() >= 10) r.ident = f[8] + " " + f[9];      // np. "L-7" XXXXXXXX - odcisk sterownika
+      out.push_back(r); }
   }
   return out;
 }
