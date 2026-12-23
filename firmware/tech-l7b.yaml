@@ -19,14 +19,17 @@ esphome:
     - tech_link_task.h
     - tech_dbg_net.h
   on_boot:
-    priority: -100
-    then:
-      - lambda: |-
-          // GPIO32 = odbior B2 (odwrocony), GPIO4 = nadawanie na B3 przez tranzystor NPN
-          techlink::link_task().begin(32, 4);
-          techlink::link_task().load_reg_code();
-          techlink::link_task().set_enabled(id(tx_enable).state);
-          techlink::dbg_server().begin(6638);
+    # Port RS rusza PRZED siecia (priorytet 500 > Ethernet 250): bez kabla Ethernet ESPHome czeka na siec i nizsze priorytety nie startuja.
+    - priority: 500
+      then:
+        - lambda: |-
+            // GPIO32 = odbior B2 (odwrocony), GPIO4 = nadawanie na B3 przez tranzystor NPN
+            techlink::link_task().begin(32, 4);
+            techlink::link_task().load_reg_code();
+            techlink::link_task().set_enabled(id(tx_enable).state);
+    - priority: -100
+      then:
+        - lambda: 'techlink::dbg_server().begin(6638);'
 
 esp32:
   board: esp32-poe-iso
@@ -1122,9 +1125,11 @@ script:
     then:
       - if:
           condition:
-            switch.is_off: tx_enable
+            # Przez pierwsze 20 s po starcie nic nie wysylamy: ESPHome przy starcie "przywraca" przelaczniki i wywoluje ich akcje
+            # (np. strefa wylaczona) - bez tej blokady restart Olimexa wylaczalby strefy w sterowniku.
+            lambda: 'return !id(tx_enable).state || millis() < 20000;'
           then:
-            - lambda: 'ESP_LOGW("tech", "Nadawanie wylaczone - pominieto: %s", text.c_str());'
+            - lambda: 'ESP_LOGW("tech", "%s - pominieto: %s", id(tx_enable).state ? "Start urzadzenia (20 s)" : "Nadawanie wylaczone", text.c_str());'
           else:
             - lambda: |-
                 ESP_LOGI("tech", "TX: %s", text.c_str());
@@ -1875,8 +1880,8 @@ interval:
           auto st = techlink::link_task().stats();
           id(rs_frames).publish_state(st.frames);
           id(rs_link).publish_state(st.last_frame_ms != 0 && (millis() - st.last_frame_ms) < 5000);
-          ESP_LOGD("tech", "lacze: ramek %u, odpowiedzi %u, najdluzsza odpowiedz %u us, potwierdzen %u, identyfikatorow %u",
-                   st.frames, st.replies, st.max_reply_us, techlink::link_task().emu().acks_sent, techlink::link_task().emu().ids_sent);
+          ESP_LOGD("tech", "lacze: bajtow %u, ramek %u, restartow portu %u, odpowiedzi %u, najdluzsza odpowiedz %u us, potwierdzen %u, identyfikatorow %u",
+                   techlink::link_task().rx_bytes(), st.frames, st.uart_reinits, st.replies, st.max_reply_us, techlink::link_task().emu().acks_sent, techlink::link_task().emu().ids_sent);
           techdbg::syslog().configure(id(syslog_wl).state, id(syslog_serwer).state, (int) id(syslog_port).state, App.get_name());
           { static bool once = false; if (!once) { once = true; id(strefa1_ikona_sel).publish_state(techrs::icon_label(id(strefa1_ikona))); id(strefa1_ikona_ha).publish_state(techrs::icon_mdi(id(strefa1_ikona))); id(strefa2_ikona_sel).publish_state(techrs::icon_label(id(strefa2_ikona))); id(strefa2_ikona_ha).publish_state(techrs::icon_mdi(id(strefa2_ikona))); id(strefa3_ikona_sel).publish_state(techrs::icon_label(id(strefa3_ikona))); id(strefa3_ikona_ha).publish_state(techrs::icon_mdi(id(strefa3_ikona))); id(strefa4_ikona_sel).publish_state(techrs::icon_label(id(strefa4_ikona))); id(strefa4_ikona_ha).publish_state(techrs::icon_mdi(id(strefa4_ikona))); id(strefa5_ikona_sel).publish_state(techrs::icon_label(id(strefa5_ikona))); id(strefa5_ikona_ha).publish_state(techrs::icon_mdi(id(strefa5_ikona))); } }
   # brak potwierdzenia nastawy w 10 s -> ponowienie (do 6 prob)

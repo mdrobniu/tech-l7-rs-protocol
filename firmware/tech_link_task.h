@@ -25,7 +25,7 @@ class LinkTask {
   // reply_delay_ms: modul odpowiada 2,8-4,5 ms po koncu ramki sterownika; trzymamy sie tego okna.
   void begin(int rx_pin, int tx_pin, int uart_num = 1, uint32_t reply_delay_ms = 3) {
     delay_ms_ = reply_delay_ms;
-    mtx_ = xSemaphoreCreateMutex();
+    if (!mtx_) mtx_ = xSemaphoreCreateMutex();
     ser_ = new HardwareSerial(uart_num);
     rx_pin_ = rx_pin; tx_pin_ = tx_pin;
     if (emu_.hello_cfg.empty()) {     // opis modulu wysylany sterownikowi po powitaniu (wersja, MAC, model, identyfikator, siec)
@@ -124,8 +124,12 @@ class LinkTask {
   }
   void reinit_uart() { ser_->end(); open_uart(); }
   int rx_pin_ = -1, tx_pin_ = -1; uint32_t last_ok_ms_ = 0, last_reinit_ms_ = 0;
+  volatile uint32_t rx_bytes_ = 0;      // wszystkie odebrane bajty (diagnostyka: 0 = brak sygnalu na wejsciu)
+ public:
+  uint32_t rx_bytes() const { return rx_bytes_; }
+ private:
   static void run_(void *p) { ((LinkTask *) p)->run(); }
-  void lock() { xSemaphoreTake(mtx_, portMAX_DELAY); }
+  void lock() { if (!mtx_) mtx_ = xSemaphoreCreateMutex(); xSemaphoreTake(mtx_, portMAX_DELAY); }     // interwaly ESPHome startuja przed begin()
   void unlock() { xSemaphoreGive(mtx_); }
   void run() {
     std::vector<uint8_t> buf; buf.reserve(256);
@@ -139,6 +143,7 @@ class LinkTask {
         }
         vTaskDelay(1); continue;
       }
+      rx_bytes_++;
       buf.push_back((uint8_t) c);
       size_t n = buf.size();
       // naglowek 02 26 FF F4 w srodku bufora = poprzednia ramka uszkodzona; zaczynamy od niego (strata 1-2 ramek zamiast 1 s)

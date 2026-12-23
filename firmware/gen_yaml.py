@@ -393,9 +393,11 @@ script:
     then:
       - if:
           condition:
-            switch.is_off: tx_enable
+            # Przez pierwsze 20 s po starcie nic nie wysylamy: ESPHome przy starcie "przywraca" przelaczniki i wywoluje ich akcje
+            # (np. strefa wylaczona) - bez tej blokady restart Olimexa wylaczalby strefy w sterowniku.
+            lambda: 'return !id(tx_enable).state || millis() < 20000;'
           then:
-            - lambda: 'ESP_LOGW("tech", "Nadawanie wylaczone - pominieto: %s", text.c_str());'
+            - lambda: 'ESP_LOGW("tech", "%s - pominieto: %s", id(tx_enable).state ? "Start urzadzenia (20 s)" : "Nadawanie wylaczone", text.c_str());'
           else:
             - lambda: |-
                 ESP_LOGI("tech", "TX: %s", text.c_str());
@@ -698,14 +700,17 @@ if '--etap-b' in sys.argv:
     - tech_link_task.h
     - tech_dbg_net.h
   on_boot:
-    priority: -100
-    then:
-      - lambda: |-
-          // GPIO32 = odbior B2 (odwrocony), GPIO4 = nadawanie na B3 przez tranzystor NPN
-          techlink::link_task().begin(32, 4);
-          techlink::link_task().load_reg_code();
-          techlink::link_task().set_enabled(id(tx_enable).state);
-          techlink::dbg_server().begin(6638);
+    # Port RS rusza PRZED siecia (priorytet 500 > Ethernet 250): bez kabla Ethernet ESPHome czeka na siec i nizsze priorytety nie startuja.
+    - priority: 500
+      then:
+        - lambda: |-
+            // GPIO32 = odbior B2 (odwrocony), GPIO4 = nadawanie na B3 przez tranzystor NPN
+            techlink::link_task().begin(32, 4);
+            techlink::link_task().load_reg_code();
+            techlink::link_task().set_enabled(id(tx_enable).state);
+    - priority: -100
+      then:
+        - lambda: 'techlink::dbg_server().begin(6638);'
 """)
     out+="""
 # ETAP B: czas dla sterownika. Modul ST-505 wysyla sterownikowi czas lokalny co godzine (ramka 0a 16 00 ...);
@@ -783,8 +788,8 @@ time:
           auto st = techlink::link_task().stats();
           id(rs_frames).publish_state(st.frames);
           id(rs_link).publish_state(st.last_frame_ms != 0 && (millis() - st.last_frame_ms) < 5000);
-          ESP_LOGD("tech", "lacze: ramek %u, odpowiedzi %u, najdluzsza odpowiedz %u us, potwierdzen %u, identyfikatorow %u",
-                   st.frames, st.replies, st.max_reply_us, techlink::link_task().emu().acks_sent, techlink::link_task().emu().ids_sent);""")
+          ESP_LOGD("tech", "lacze: bajtow %u, ramek %u, restartow portu %u, odpowiedzi %u, najdluzsza odpowiedz %u us, potwierdzen %u, identyfikatorow %u",
+                   techlink::link_task().rx_bytes(), st.frames, st.uart_reinits, st.replies, st.max_reply_us, techlink::link_task().emu().acks_sent, techlink::link_task().emu().ids_sent);""")
     # log takze po USB (w Etapie B wolny jest UART0); 460800 jak w firmware diagnostycznym
     sub('  baud_rate: 0   # log tylko przez siec; zwalnia UART0 (potrzebne sa 3 porty)','  baud_rate: 460800   # log po USB (CH340) i przez siec')
     sub('''          techlink::Msg msg;
