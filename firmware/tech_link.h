@@ -38,6 +38,7 @@ class Slave {
   void queue(uint8_t type, const std::vector<uint8_t> &data) { q_.push_back({type, data}); }
   void queue_text(const std::string &t) { queue(TYPE_TEXT, std::vector<uint8_t>(t.begin(), t.end())); }
   size_t pending() const { return q_.size() + (st_ != IDLE ? 1 : 0); }
+  const std::deque<Msg> &queued() const { return q_; }      // do testow
   bool pop_received(Msg &out) {
     if (rx_.empty()) return false;
     out = rx_.front(); rx_.pop_front(); return true;
@@ -192,6 +193,7 @@ class ModuleEmu {
   uint8_t net_ip[4] = {0, 0, 0, 0}, net_mask[4] = {255, 255, 255, 0}, net_gw[4] = {0, 0, 0, 0}, net_dns[4] = {0, 0, 0, 0};
   bool net_dhcp_flag = false;
   uint32_t net_cfg_rx = 0, time_requests = 0, reg_requests = 0;
+  uint32_t reg_code = 0;     // lokalny 5-cyfrowy kod "rejestracji" (0 = nie odpowiadaj na zadanie rejestracji)
   // Zadanie sieci ze sterownika (do wykonania przez aplikacje): req_seq rosnie z kazdym polem, req_ms = czas ostatniego pola.
   struct NetReq { bool dhcp = true; uint8_t ip[4] = {0, 0, 0, 0}, mask[4] = {255, 255, 255, 0}, gw[4] = {0, 0, 0, 0}, dns[4] = {0, 0, 0, 0}; };
   NetReq req; uint32_t req_seq = 0, req_ms = 0;
@@ -223,8 +225,13 @@ class ModuleEmu {
       } else if (tag == 0x16 && vl >= 8 && v[0] == 0xff && v[7] == 0x7f) {
         time_requests++;
       } else if (tag == 0x0b) {
-        reg_requests++;    // "Rejestracja" modulu: ST-505 odpowiada 03 0a 00 00, a po uzyskaniu kodu z chmury 03 0a 00 01 + 06 0c 00 <kod LE32>.
-                           // Bez chmury kodu nie ma - nie odpowiadamy (reakcja sterownika na brak odpowiedzi do sprawdzenia).
+        // "Rejestracja" modulu: ST-505 odpowiada 03 0a 00 00, a po uzyskaniu kodu z chmury 03 0a 00 01 + 06 0c 00 <kod LE32>.
+        // Olimex nie ma chmury: odsyla wlasny, lokalny kod (reg_code) - sterownik pokazuje go jak kod rejestracyjny.
+        reg_requests++;
+        if (reg_code != 0) {
+          link.queue(TYPE_BIN, {0x03, 0x0a, 0x00, 0x00});
+          link.queue(TYPE_BIN, {0x03, 0x0a, 0x00, 0x01, 0x06, 0x0c, 0x00, (uint8_t) reg_code, (uint8_t) (reg_code >> 8), (uint8_t) (reg_code >> 16), (uint8_t) (reg_code >> 24)});
+        }
       }
       i += 1 + len;
     }

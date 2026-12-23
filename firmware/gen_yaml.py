@@ -561,6 +561,7 @@ a('''                default: break;
                     // inna listwa niz ostatnio: nazwy stref trzeba odebrac od nowa, zanim pozwolimy je zmieniac
                     ESP_LOGW("tech", "Inny sterownik: bylo %s, jest %s", id(ster_odcisk).c_str(), r.ident.c_str());
                     id(ster_zmiana).publish_state("TAK, poprzedni: " + id(ster_odcisk));
+                    //@@NEWCODE@@
                     id(strefa1_nazwa_ok) = false; id(strefa2_nazwa_ok) = false; id(strefa3_nazwa_ok) = false; id(strefa4_nazwa_ok) = false; id(strefa5_nazwa_ok) = false;
                   }
                   id(ster_odcisk) = r.ident; id(ster_odcisk_ts).publish_state(r.ident);
@@ -604,8 +605,9 @@ if '--etap-b' in sys.argv:
         assert out.count(old)>=1, old[:60]
         out=out.replace(old,new,1)
     sub('  name: tech-l7\n','  name: tech-l7b\n')
+    sub('//@@NEWCODE@@','techlink::link_task().new_reg_code();      // inna listwa - nowy lokalny kod rejestracji')
     sub('switch:\n','switch:\n  # Sterownik (menu "Modul internetowy") moze przestawic siec Olimexa: DHCP albo adres reczny. Wylacz, zeby to zablokowac.\n  - platform: template\n    id: siec_ze_sterownika\n    name: "Siec ustawiana ze sterownika"\n    icon: mdi:ip-network\n    optimistic: true\n    restore_mode: RESTORE_DEFAULT_ON\n    entity_category: config\n')
-    sub('text_sensor:\n','text_sensor:\n  - platform: template\n    id: siec_stan\n    name: "Siec stan"\n    icon: mdi:ip-network\n    entity_category: diagnostic\n')
+    sub('text_sensor:\n','text_sensor:\n  - platform: template\n    id: kod_rejestracji\n    name: "Kod rejestracji (lokalny)"\n    icon: mdi:numeric\n    entity_category: diagnostic\n  - platform: template\n    id: siec_stan\n    name: "Siec stan"\n    icon: mdi:ip-network\n    entity_category: diagnostic\n')
     sub('  includes:\n    - tech_rs.h\n',"""  includes:
     - tech_rs.h
     - tech_link.h
@@ -617,6 +619,7 @@ if '--etap-b' in sys.argv:
       - lambda: |-
           // GPIO32 = odbior B2 (odwrocony), GPIO4 = nadawanie na B3 przez tranzystor NPN
           techlink::link_task().begin(32, 4);
+          techlink::link_task().load_reg_code();
           techlink::link_task().set_enabled(id(tx_enable).state);
           techlink::dbg_server().begin(6638);
 """)
@@ -688,6 +691,7 @@ time:
     sub("""          id(rs_frames).publish_state(techrs::parser().frames_ok);
           id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);""","""          techlink::link_task().net_follow = id(siec_ze_sterownika).state;
           techlink::link_task().net_poll();
+          { static uint32_t code = 0; uint32_t c = techlink::link_task().reg_code(); if (c != code) { code = c; id(kod_rejestracji).publish_state(std::to_string(c)); } }
           if (techlink::link_task().take_time_request() && id(tx_enable).state && id(czas_sntp).now().is_valid())
             techlink::link_task().send_time(id(czas_sntp).now().timestamp + ESPTime::timezone_offset());
           { static std::string last; std::string s = techlink::link_task().net_status(); if (s != last) { last = s; id(siec_stan).publish_state(s); } }
@@ -713,4 +717,5 @@ time:
           techlink::Msg msg;
           while (techlink::link_task().pop(msg)) {''')
     out=re.sub(r'^# NADAWANIE \(B3\).*?\n# Pola nastaw','# ETAP B (tech-l7b): Olimex ZAMIAST modulu ST-505 - odpowiada sterownikowi jak modul (tech_link.h).\n#   Przelacznik "Emulacja modulu wlaczona" wlaczac TYLKO przy wyjetym module. NIE TESTOWANE JESZCZE NA SPRZECIE.\n# Pola nastaw',out,flags=re.S|re.M)
+out=out.replace('                    //@@NEWCODE@@\n','')
 print(out)

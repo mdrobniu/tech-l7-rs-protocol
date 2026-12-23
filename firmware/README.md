@@ -62,3 +62,14 @@ esphome compile tech-l7.yaml
   sterowniku przełącza płytkę na DHCP; adres ręczny jest najpierw pingowany (nie jest brany, gdy ktoś odpowiada), potem
   ustawiany, a następnie pingowana jest brama — gdy nie odpowiada, płytka wraca do DHCP. Ustawienie jest pamiętane we
   flash. Skompilowane i sprawdzone testem na nagraniu; **nie uruchamiane na sprzęcie**.
+
+## Local "registration" code (Stage B) / Lokalny kod „rejestracji" (Etap B)
+
+- **EN.** When "Registration" is chosen in the controller's module menu, the real module returns a code obtained from
+  the cloud. The firmware answers in the same format with its own random 5-digit code, stored in flash and renewed
+  when a different controller is detected (sensor "Kod rejestracji (lokalny)"). It is not a cloud registration.
+  Unit-tested for format only; not run on hardware.
+- **PL.** Po wybraniu „Rejestracja" w menu modułu na sterowniku prawdziwy moduł zwraca kod pobrany z chmury. Firmware
+  odpowiada w tym samym formacie własnym losowym 5-cyfrowym kodem, pamiętanym we flash i losowanym od nowa po wykryciu
+  innego sterownika (czujnik „Kod rejestracji (lokalny)"). To nie jest rejestracja w chmurze. Sprawdzony testem
+  tylko format; nie uruchamiane na sprzęcie.

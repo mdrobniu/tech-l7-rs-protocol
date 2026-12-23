@@ -46,6 +46,20 @@ class LinkTask {
     lock(); emu_.link.queue(TYPE_BIN, v); st_.times_sent++; unlock();
   }
   bool enabled() const { return enabled_; }
+  // Lokalny kod "rejestracji": losowy, 5 cyfr, pamietany we flash. new_reg_code() losuje nowy (np. po podlaczeniu innej listwy).
+  uint32_t reg_code() { lock(); uint32_t c = emu_.reg_code; unlock(); return c; }
+  uint32_t reg_requests() { lock(); uint32_t c = emu_.reg_requests; unlock(); return c; }
+  void load_reg_code() {
+    nvs_handle_t h; uint32_t c = 0;
+    if (nvs_open("technet", NVS_READONLY, &h) == ESP_OK) { nvs_get_u32(h, "regcode", &c); nvs_close(h); }
+    if (c < 10000 || c > 99999) { new_reg_code(); return; }
+    lock(); emu_.reg_code = c; unlock();
+  }
+  void new_reg_code() {
+    uint32_t c = 10000 + esp_random() % 90000; nvs_handle_t h;
+    if (nvs_open("technet", NVS_READWRITE, &h) == ESP_OK) { nvs_set_u32(h, "regcode", c); nvs_commit(h); nvs_close(h); }
+    lock(); emu_.reg_code = c; unlock();
+  }
   // true = sterownik poprosil o czas (wlaczenie "Automatyczny" w ustawieniach czasu) - aplikacja powinna wyslac send_time().
   bool take_time_request() { lock(); bool r = emu_.time_requests != treq_seen_; treq_seen_ = emu_.time_requests; unlock(); return r; }
   // ---------------- Siec Olimexa sterowana z menu "Modul internetowy" sterownika (praca samodzielna, Etap B) ----------------
