@@ -84,6 +84,13 @@ inline std::vector<std::string> split(const std::string &s, char sep) {
   return out;
 }
 
+// Tresc wiadomosci bez nawiasow: "<LISTWY|...>" -> "LISTWY|..." (parsery ponizej oczekuja tresci bez nawiasow)
+inline std::string strip_text(const std::string &m) {
+  size_t a = m.find('<'); if (a == std::string::npos) return "";
+  size_t e = m.find('>', a); if (e == std::string::npos) return "";
+  return m.substr(a + 1, e - a - 1);
+}
+
 // "LISTWY|1.0.0|0|1114,99,101,1,217,170,...|1116,1114,102,3,6100,171,0" -> rekordy stref (typ 101)
 inline std::vector<ZoneRec> parse_listwy(const std::string &text) {
   std::vector<ZoneRec> out;

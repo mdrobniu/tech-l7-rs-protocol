@@ -14,6 +14,7 @@ esphome:
   name: ${name}
   friendly_name: TECH L-7
   includes:
+    - tech_debug.h
     - tech_rs.h
 
 esp32:
@@ -33,6 +34,11 @@ ethernet:
 logger:
   level: DEBUG
   baud_rate: 0   # log tylko przez siec; zwalnia UART0 (potrzebne sa 3 porty)
+  # kazda linia logu idzie dodatkowo na syslog UDP, jesli jest wlaczony (przelacznik "Syslog")
+  on_message:
+    level: DEBUG
+    then:
+      - lambda: 'techdbg::syslog().send(level, tag, message);'
 
 ota:
   - platform: esphome
@@ -200,6 +206,18 @@ sensor:
     entity_category: diagnostic
 
 number:
+  - platform: template
+    id: syslog_port
+    name: "Syslog port"
+    icon: mdi:numeric
+    min_value: 1
+    max_value: 65535
+    step: 1
+    mode: box
+    initial_value: 514
+    restore_value: true
+    optimistic: true
+    entity_category: config
   # ---- Strefa 1 (strefa 1109, tryb 1111, harmonogram lokalny 1113, menu od 1005) ----
   - platform: template
     id: strefa1_zadaj
@@ -983,6 +1001,22 @@ switch:
     entity_category: config
   # Dla sterownikow, ktore nie przechowuja nazw stref (np. starsze L-7E): nazwa i ikona zapisywane tylko w Olimexie,
   # bez wysylania do sterownika. Jesli sterownik jednak przysle nazwe (rekord 200), wygrywa sterownik.
+  # DEBUG: opis kazdej wiadomosci "po ludzku" w logu (strona www urzadzenia, log sieciowy, a w Etapie B takze USB).
+  - platform: template
+    id: dbg_dekod
+    name: "Tryb debug - dekodowanie w logu"
+    icon: mdi:text-search
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  # Syslog UDP (zwykly tekst). Domyslnie wylaczony; adres IP serwera i port w encjach ponizej.
+  - platform: template
+    id: syslog_wl
+    name: "Syslog"
+    icon: mdi:server-network
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
   - platform: template
     id: nazwy_lokalne
     name: "Nazwy stref lokalne"
@@ -1376,6 +1410,16 @@ binary_sensor:
 # wysyla ja do sterownika (wymaga wlaczonego nadawania); pole zmienia sie dopiero, gdy sterownik odesle nowa nazwe.
 text:
   - platform: template
+    id: syslog_serwer
+    name: "Syslog serwer (adres IP)"
+    icon: mdi:ip-network
+    mode: text
+    max_length: 15
+    initial_value: ""
+    restore_value: true
+    optimistic: true
+    entity_category: config
+  - platform: template
     id: strefa1_nazwa
     name: "Strefa 1 nazwa"
     icon: mdi:rename
@@ -1660,6 +1704,7 @@ interval:
             if (t.empty()) continue;
             ESP_LOGD("tech", "tekst: %s", t.c_str());
             id(rs_last_text).publish_state(t.substr(0, 250));
+            if (id(dbg_dekod).state) for (auto &l : techdbg::explain_text(t)) ESP_LOGI("dek", "%s", l.c_str());
             for (auto &z : techrs::parse_listwy(t)) {
               switch (z.id) {
                 case 1109:
@@ -1802,6 +1847,7 @@ interval:
       - lambda: |-
           id(rs_frames).publish_state(techrs::parser().frames_ok);
           id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);
+          techdbg::syslog().configure(id(syslog_wl).state, id(syslog_serwer).state, (int) id(syslog_port).state, App.get_name());
           { static bool once = false; if (!once) { once = true; id(strefa1_ikona_sel).publish_state(techrs::icon_label(id(strefa1_ikona))); id(strefa1_ikona_ha).publish_state(techrs::icon_mdi(id(strefa1_ikona))); id(strefa2_ikona_sel).publish_state(techrs::icon_label(id(strefa2_ikona))); id(strefa2_ikona_ha).publish_state(techrs::icon_mdi(id(strefa2_ikona))); id(strefa3_ikona_sel).publish_state(techrs::icon_label(id(strefa3_ikona))); id(strefa3_ikona_ha).publish_state(techrs::icon_mdi(id(strefa3_ikona))); id(strefa4_ikona_sel).publish_state(techrs::icon_label(id(strefa4_ikona))); id(strefa4_ikona_ha).publish_state(techrs::icon_mdi(id(strefa4_ikona))); id(strefa5_ikona_sel).publish_state(techrs::icon_label(id(strefa5_ikona))); id(strefa5_ikona_ha).publish_state(techrs::icon_mdi(id(strefa5_ikona))); } }
   # brak potwierdzenia nastawy w 10 s -> ponowienie (do 6 prob)
   - interval: 2s

@@ -99,3 +99,16 @@ with a suggested Home Assistant icon. Compiled, not run on hardware.
 - **PL.** Niektóre sterowniki nie przechowują nazw stref (zgłoszone dla starszej L-7E; nie nagrywane tutaj).
   Przełącznik „Nazwy stref lokalne" trzyma nazwę i ikonę tylko w ESP, bez wysyłania do sterownika. Jeśli sterownik
   jednak przyśle nazwę (rekord 200), wygrywa sterownik. Skompilowane, nie uruchamiane na sprzęcie.
+
+## Debug output and syslog / Tryb debug i syslog
+
+- **EN.** Two independent switches: "Tryb debug - surowe ramki w logu" (every frame, Stage B) and
+  "Tryb debug - dekodowanie w logu" (each message explained: zones, outputs, menu items, module fields). Output goes
+  to the ESPHome log: the device web page, the network log and, in Stage B, USB at 460800 baud. Switch "Syslog"
+  (off by default) additionally sends every log line as plain UDP syslog to "Syslog serwer (adres IP)" and
+  "Syslog port" (default 514). Compiled; decoding unit-tested natively; syslog not run on hardware.
+- **PL.** Dwa niezależne przełączniki: „Tryb debug - surowe ramki w logu" (każda ramka, Etap B) i „Tryb debug -
+  dekodowanie w logu" (każda wiadomość opisana: strefy, wyjścia, pozycje menu, pola modułu). Wynik trafia do logu
+  ESPHome: strona www urządzenia, log sieciowy, a w Etapie B także USB 460800. Przełącznik „Syslog" (domyślnie
+  wyłączony) wysyła dodatkowo każdą linię logu zwykłym syslogiem UDP na „Syslog serwer (adres IP)" i „Syslog port"
+  (domyślnie 514). Skompilowane; dekodowanie sprawdzone testem natywnym; syslog nie uruchamiany na sprzęcie.

@@ -46,6 +46,7 @@ esphome:
   name: ${name}
   friendly_name: TECH L-7
   includes:
+    - tech_debug.h
     - tech_rs.h
 
 esp32:
@@ -65,6 +66,11 @@ ethernet:
 logger:
   level: DEBUG
   baud_rate: 0   # log tylko przez siec; zwalnia UART0 (potrzebne sa 3 porty)
+  # kazda linia logu idzie dodatkowo na syslog UDP, jesli jest wlaczony (przelacznik "Syslog")
+  on_message:
+    level: DEBUG
+    then:
+      - lambda: 'techdbg::syslog().send(level, tag, message);'
 
 ota:
   - platform: esphome
@@ -198,6 +204,18 @@ def menu_number(idn,name,item,lo,hi,step,unit,scale):
           id: wyslij_tekst
           text: !lambda 'return techrs::menu_text({item}, (int) lroundf(x * {scale}));\''''
 a('number:')
+a('''  - platform: template
+    id: syslog_port
+    name: "Syslog port"
+    icon: mdi:numeric
+    min_value: 1
+    max_value: 65535
+    step: 1
+    mode: box
+    initial_value: 514
+    restore_value: true
+    optimistic: true
+    entity_category: config''')
 MENU_NUM=[]   # (id pozycji, id encji, skala)
 for i,(k,n,z) in enumerate(ZONES):
     base=1005+12*i
@@ -305,6 +323,22 @@ a('''switch:
     entity_category: config
   # Dla sterownikow, ktore nie przechowuja nazw stref (np. starsze L-7E): nazwa i ikona zapisywane tylko w Olimexie,
   # bez wysylania do sterownika. Jesli sterownik jednak przysle nazwe (rekord 200), wygrywa sterownik.
+  # DEBUG: opis kazdej wiadomosci "po ludzku" w logu (strona www urzadzenia, log sieciowy, a w Etapie B takze USB).
+  - platform: template
+    id: dbg_dekod
+    name: "Tryb debug - dekodowanie w logu"
+    icon: mdi:text-search
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+  # Syslog UDP (zwykly tekst). Domyslnie wylaczony; adres IP serwera i port w encjach ponizej.
+  - platform: template
+    id: syslog_wl
+    name: "Syslog"
+    icon: mdi:server-network
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
   - platform: template
     id: nazwy_lokalne
     name: "Nazwy stref lokalne"
@@ -468,7 +502,17 @@ a('''  - platform: template
 a('''
 # Nazwy stref: wartosc przychodzi ze sterownika (rekord 200, po synchronizacji albo zmianie nazwy). Wpisanie nowej nazwy
 # wysyla ja do sterownika (wymaga wlaczonego nadawania); pole zmienia sie dopiero, gdy sterownik odesle nowa nazwe.
-text:''')
+text:
+  - platform: template
+    id: syslog_serwer
+    name: "Syslog serwer (adres IP)"
+    icon: mdi:ip-network
+    mode: text
+    max_length: 15
+    initial_value: ""
+    restore_value: true
+    optimistic: true
+    entity_category: config''')
 for k,n,z in ZONES:
     a(f'''  - platform: template
     id: {k}_nazwa
@@ -552,6 +596,7 @@ interval:
             if (t.empty()) continue;
             ESP_LOGD("tech", "tekst: %s", t.c_str());
             id(rs_last_text).publish_state(t.substr(0, 250));
+            if (id(dbg_dekod).state) for (auto &l : techdbg::explain_text(t)) ESP_LOGI("dek", "%s", l.c_str());
             for (auto &z : techrs::parse_listwy(t)) {
               switch (z.id) {''')
 for k,n,z in ZONES:
@@ -625,7 +670,8 @@ a('''                default: break;
     then:
       - lambda: |-
           id(rs_frames).publish_state(techrs::parser().frames_ok);
-          id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);''')
+          id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);
+          techdbg::syslog().configure(id(syslog_wl).state, id(syslog_serwer).state, (int) id(syslog_port).state, App.get_name());''')
 a('          { static bool once = false; if (!once) { once = true; '+' '.join(f'id({k}_ikona_sel).publish_state(techrs::icon_label(id({k}_ikona))); id({k}_ikona_ha).publish_state(techrs::icon_mdi(id({k}_ikona)));' for k,n,z in ZONES)+' } }')
 a('''  # brak potwierdzenia nastawy w 10 s -> ponowienie (do %d prob)
   - interval: 2s
@@ -645,7 +691,8 @@ if '--etap-b' in sys.argv:
     sub('//@@NEWCODE@@','techlink::link_task().new_reg_code();      // inna listwa - nowy lokalny kod rejestracji')
     sub('switch:\n','switch:\n  # Sterownik (menu "Modul internetowy") moze przestawic siec Olimexa: DHCP albo adres reczny. Wylacz, zeby to zablokowac.\n  - platform: template\n    id: siec_ze_sterownika\n    name: "Siec ustawiana ze sterownika"\n    icon: mdi:ip-network\n    optimistic: true\n    restore_mode: RESTORE_DEFAULT_ON\n    entity_category: config\n')
     sub('text_sensor:\n','text_sensor:\n  - platform: template\n    id: kod_rejestracji\n    name: "Kod rejestracji (lokalny)"\n    icon: mdi:numeric\n    entity_category: diagnostic\n  - platform: template\n    id: siec_stan\n    name: "Siec stan"\n    icon: mdi:ip-network\n    entity_category: diagnostic\n')
-    sub('  includes:\n    - tech_rs.h\n',"""  includes:
+    sub('  includes:\n    - tech_debug.h\n    - tech_rs.h\n',"""  includes:
+    - tech_debug.h
     - tech_rs.h
     - tech_link.h
     - tech_link_task.h
@@ -721,9 +768,10 @@ time:
           while (techlink::link_task().pop(msg)) {
             if (msg.type != techlink::TYPE_TEXT) {
               ESP_LOGI("tech", "wiadomosc binarna sterownika: %s", format_hex_pretty(msg.data).c_str());
+              if (id(dbg_dekod).state) ESP_LOGI("dek", "%s", techdbg::explain_bin(msg.data).c_str());
               continue;
             }
-            std::string t(msg.data.begin(), msg.data.end());
+            std::string t = techrs::strip_text(std::string(msg.data.begin(), msg.data.end()));      // parsery chca tresci bez < >
             if (t.empty()) continue;""")
     sub("""          id(rs_frames).publish_state(techrs::parser().frames_ok);
           id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);""","""          techlink::link_task().net_follow = id(siec_ze_sterownika).state;
