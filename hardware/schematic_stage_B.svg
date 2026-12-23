@@ -1,77 +1,83 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" width="900" height="540" font-family="Segoe UI,Arial">
-<rect width="900" height="540" fill="#fafafa"/>
-<text x="450.0" y="32" font-family="Segoe UI,Arial" font-size="18" fill="#b05a00" font-weight="bold" text-anchor="middle">ETAP B - ZAMIANA MODULU  (modul WYJETY, ESP czyta i nadaje)</text>
-<rect x="40" y="80" width="170" height="300" rx="8" fill="#eef3ff" stroke="#3355aa" stroke-width="2"/>
-<text x="125" y="106" font-family="Segoe UI,Arial" font-size="15" fill="#3355aa" font-weight="bold" text-anchor="middle">RJ12 od L-7</text>
-<line x1="190" y1="140" x2="210" y2="140" stroke="#555" stroke-width="2" />
-<circle cx="210" cy="140" r="4" fill="#222"/>
-<text x="55" y="132" font-family="Segoe UI,Arial" font-size="13" fill="#555" font-weight="bold" text-anchor="start">T2/T3 GND</text>
-<line x1="190" y1="190" x2="210" y2="190" stroke="#117a11" stroke-width="2" />
-<circle cx="210" cy="190" r="4" fill="#222"/>
-<text x="55" y="182" font-family="Segoe UI,Arial" font-size="13" fill="#117a11" font-weight="bold" text-anchor="start">B2 (L-7-&gt;ESP)</text>
-<line x1="190" y1="260" x2="210" y2="260" stroke="#b05a00" stroke-width="2" />
-<circle cx="210" cy="260" r="4" fill="#222"/>
-<text x="55" y="252" font-family="Segoe UI,Arial" font-size="13" fill="#b05a00" font-weight="bold" text-anchor="start">B3 (ESP-&gt;L-7)</text>
-<line x1="190" y1="340" x2="210" y2="340" stroke="#b00" stroke-width="2" />
-<circle cx="210" cy="340" r="4" fill="#222"/>
-<text x="55" y="332" font-family="Segoe UI,Arial" font-size="13" fill="#b00" font-weight="bold" text-anchor="start">+12V</text>
-<rect x="690" y="80" width="170" height="380" rx="8" fill="#eafbea" stroke="#2a8a2a" stroke-width="2"/>
-<text x="775" y="106" font-family="Segoe UI,Arial" font-size="14" fill="#2a8a2a" font-weight="bold" text-anchor="middle">ESP32-POE-ISO</text>
-<text x="775" y="124" font-family="Segoe UI,Arial" font-size="11" fill="#555"  text-anchor="middle">(PoE)</text>
-<line x1="690" y1="140" x2="670" y2="140" stroke="#222" stroke-width="2" />
-<circle cx="670" cy="140" r="4" fill="#222"/>
-<text x="560" y="132" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">GND</text>
-<line x1="690" y1="190" x2="670" y2="190" stroke="#222" stroke-width="2" />
-<circle cx="670" cy="190" r="4" fill="#222"/>
-<text x="560" y="182" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">GPIO32 RX B2</text>
-<line x1="690" y1="260" x2="670" y2="260" stroke="#222" stroke-width="2" />
-<circle cx="670" cy="260" r="4" fill="#222"/>
-<text x="560" y="252" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">GPIO33 B3</text>
-<line x1="690" y1="350" x2="670" y2="350" stroke="#222" stroke-width="2" />
-<circle cx="670" cy="350" r="4" fill="#222"/>
-<text x="560" y="342" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">GPIO4 TX</text>
-<line x1="210" y1="140" x2="670" y2="140" stroke="#555" stroke-width="2" />
-<circle cx="300" cy="190" r="4" fill="#222"/>
-<line x1="300" y1="182" x2="300" y2="168" stroke="#999" stroke-width="2" />
-<rect x="277" y="150" width="46" height="18" fill="#fff" stroke="#222" stroke-width="2" transform="rotate(90 300 159)"/>
-<text x="312" y="150" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="start">R1 10k</text>
-<text x="258" y="145" font-family="Segoe UI,Arial" font-size="11" fill="#117a11" font-weight="bold" text-anchor="end">+3,3V</text>
-<line x1="240" y1="150" x2="291" y2="150" stroke="#117a11" stroke-width="2" />
-<line x1="210" y1="190" x2="430" y2="190" stroke="#117a11" stroke-width="2" />
-<rect x="430" y="181" width="46" height="18" fill="#fff" stroke="#222" stroke-width="2"/>
-<text x="453" y="176" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="middle">R2 1k</text>
-<line x1="476" y1="190" x2="670" y2="190" stroke="#117a11" stroke-width="2" />
-<line x1="210" y1="260" x2="470" y2="260" stroke="#b05a00" stroke-width="2" />
-<rect x="470" y="251" width="46" height="18" fill="#fff" stroke="#222" stroke-width="2"/>
-<text x="493" y="246" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="middle">R5 10k</text>
-<line x1="516" y1="260" x2="670" y2="260" stroke="#b05a00" stroke-width="2" />
-<circle cx="590" cy="260" r="4" fill="#222"/>
-<line x1="590" y1="260" x2="590" y2="300" stroke="#b05a00" stroke-width="2" />
-<rect x="581" y="300" width="18" height="46" fill="#fff" stroke="#222" stroke-width="2"/>
-<text x="606" y="327" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="start">R6 5,1k</text>
-<line x1="590" y1="346" x2="590" y2="140" stroke="#555" stroke-width="1.5" stroke-dasharray="6 4"/>
-<line x1="670" y1="350" x2="540" y2="350" stroke="#2255cc" stroke-width="2" />
-<rect x="494" y="341" width="46" height="18" fill="#fff" stroke="#222" stroke-width="2"/>
-<text x="517" y="336" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="middle">R3 10k</text>
-<line x1="494" y1="350" x2="470" y2="350" stroke="#2255cc" stroke-width="2" />
-<circle cx="440" cy="370" r="26" fill="#fff" stroke="#222" stroke-width="2"/>
-<text x="440" y="430" font-family="Segoe UI,Arial" font-size="11" fill="#111" font-weight="bold" text-anchor="middle">T1 NPN (2N3904/2N5249/BC547)</text>
-<text x="440" y="443" font-family="Segoe UI,Arial" font-size="10" fill="#b00" font-weight="bold" text-anchor="middle">Nozki TO-92: 2N3904 = E-B-C, 2N5249 (CDIL) = E-C-B. Sprawdz miernikiem!</text>
-<line x1="470" y1="350" x2="440" y2="370" stroke="#2255cc" stroke-width="2" />
-<text x="476" y="348" font-family="Segoe UI,Arial" font-size="10" fill="#2255cc" font-weight="bold" text-anchor="start">B</text>
-<line x1="440" y1="344" x2="440" y2="260" stroke="#b05a00" stroke-width="2" />
-<circle cx="440" cy="260" r="4" fill="#222"/>
-<text x="420" y="372" font-family="Segoe UI,Arial" font-size="10" fill="#b00" font-weight="bold" text-anchor="end">C</text>
-<line x1="440" y1="396" x2="440" y2="462" stroke="#222" stroke-width="2" />
-<text x="450" y="432" font-family="Segoe UI,Arial" font-size="10" fill="#111" font-weight="bold" text-anchor="start">E</text>
-<rect x="431" y="462" width="18" height="40" fill="#fff" stroke="#222" stroke-width="2"/>
-<text x="456" y="487" font-family="Segoe UI,Arial" font-size="11" fill="#b00" font-weight="bold" text-anchor="start">R4 100k</text>
-<line x1="440" y1="502" x2="125" y2="502" stroke="#555" stroke-width="2" />
-<line x1="125" y1="380" x2="125" y2="502" stroke="#555" stroke-width="2" />
-<rect x="235" y="330" width="290" height="24" rx="5" fill="#ffecec" stroke="#b00"/>
-<text x="380" y="347" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="middle">+12V: NIE podlaczac do Olimexa</text>
-<text x="58" y="455" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">Z Etapu A zostaja: GND, B2-&gt;R2-&gt;GPIO32, B3-&gt;R5/R6-&gt;GPIO33.</text>
-<text x="58" y="477" font-family="Segoe UI,Arial" font-size="12" fill="#b05a00" font-weight="bold" text-anchor="start">DOCHODZI: R1 (pull-up B2 do 3,3V) + nadajnik T1/R3/R4 z GPIO4. Dopiero teraz wlacz TX.</text>
-<text x="58" y="499" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">Masa = T2/T3 (zmierzone: 0 V wzgledem masy modulu). R1 konieczny, gdy modul jest odlaczony od linii B2.</text>
-<text x="58" y="521" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">Po zlozeniu, przed wlaczeniem TX: B3 wzgledem masy ma miec ok. 7,5-8 V (blisko 0 V = T1 przewodzi, sprawdz polaczenia).</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 700" width="1040" height="700" font-family="DejaVu Sans,Segoe UI,Arial,sans-serif">
+<rect x="0" y="0" width="1040" height="700" rx="0" fill="#fafafa" stroke="none" stroke-width="0"/>
+<text x="520.0" y="40" font-size="19" fill="#b05a00" text-anchor="middle" font-weight="bold">ETAP B – ZAMIANA MODUŁU  (moduł odłączony, Olimex czyta i nadaje)</text>
+<rect x="30" y="66" width="170" height="478" rx="8" fill="#eef3ff" stroke="#3355aa" stroke-width="2"/>
+<text x="115" y="88" font-size="13" fill="#3355aa" text-anchor="middle" font-weight="bold">RJ12 sterownika L-7</text>
+<rect x="840" y="66" width="170" height="478" rx="8" fill="#eafbea" stroke="#2a8a2a" stroke-width="2"/>
+<text x="925" y="88" font-size="12" fill="#2a8a2a" text-anchor="middle" font-weight="bold">Olimex ESP32-POE-ISO</text>
+<text x="44" y="123" font-size="13" fill="#c00" text-anchor="start" font-weight="bold">+12 V (T1/B1)</text>
+<text x="44" y="211" font-size="13" fill="#117a11" text-anchor="start" font-weight="bold">B2</text>
+<text x="44" y="226" font-size="10.5" fill="#117a11" text-anchor="start">sterownik → Olimex</text>
+<text x="44" y="311" font-size="13" fill="#c06000" text-anchor="start" font-weight="bold">B3</text>
+<text x="44" y="326" font-size="10.5" fill="#c06000" text-anchor="start">Olimex → sterownik</text>
+<text x="44" y="501" font-size="13" fill="#444" text-anchor="start" font-weight="bold">masa (T2/T3)</text>
+<text x="854" y="131" font-size="13" fill="#c0143c" text-anchor="start" font-weight="bold">+3,3 V</text>
+<text x="854" y="146" font-size="10.5" fill="#555" text-anchor="start">EXT1 pin 2</text>
+<text x="854" y="211" font-size="13" fill="#111" text-anchor="start" font-weight="bold">GPIO32</text>
+<text x="854" y="226" font-size="10.5" fill="#555" text-anchor="start">odbiór B2</text>
+<text x="854" y="311" font-size="13" fill="#111" text-anchor="start" font-weight="bold">GPIO33</text>
+<text x="854" y="326" font-size="10.5" fill="#555" text-anchor="start">podgląd B3</text>
+<text x="854" y="431" font-size="13" fill="#6a2fb5" text-anchor="start" font-weight="bold">GPIO4</text>
+<text x="854" y="446" font-size="10.5" fill="#555" text-anchor="start">nadawanie, EXT1 pin 9</text>
+<text x="854" y="501" font-size="13" fill="#111" text-anchor="start" font-weight="bold">GND</text>
+<text x="854" y="516" font-size="10.5" fill="#555" text-anchor="start">EXT1 pin 3</text>
+<line x1="200" y1="122" x2="232" y2="122" stroke="#c00" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="226" y1="115" x2="240" y2="129" stroke="#c00" stroke-width="3" stroke-linecap="round"/>
+<line x1="226" y1="129" x2="240" y2="115" stroke="#c00" stroke-width="3" stroke-linecap="round"/>
+<text x="250" y="126" font-size="12" fill="#c00" text-anchor="start" font-weight="bold">NIE PODŁĄCZAĆ</text>
+<line x1="200" y1="500" x2="840" y2="500" stroke="#444" stroke-width="3" stroke-linecap="round"/>
+<line x1="200" y1="210" x2="560" y2="210" stroke="#117a11" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="560" y="200" width="60" height="20" rx="0" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="590" y="194" font-size="12" fill="#111" text-anchor="middle" font-weight="bold">R2  1 k</text>
+<line x1="620" y1="210" x2="840" y2="210" stroke="#117a11" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="200" y1="310" x2="560" y2="310" stroke="#c06000" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="560" y="300" width="60" height="20" rx="0" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="590" y="294" font-size="12" fill="#111" text-anchor="middle" font-weight="bold">R5  10 k</text>
+<line x1="620" y1="310" x2="840" y2="310" stroke="#c06000" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="720" cy="310" r="4.5" fill="#c06000"/>
+<line x1="720" y1="310" x2="720" y2="330" stroke="#c06000" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="710" y="330" width="20" height="40" rx="0" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="736" y="354" font-size="12" fill="#111" text-anchor="start" font-weight="bold">R6  5,1 k</text>
+<line x1="720" y1="370" x2="720" y2="388" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="706" y1="388" x2="734" y2="388" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="711" y1="393" x2="729" y2="393" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="716" y1="398" x2="724" y2="398" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<text x="740" y="400" font-size="10.5" fill="#444" text-anchor="start">masa</text>
+<line x1="450" y1="130" x2="840" y2="130" stroke="#c0143c" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="450" y1="130" x2="450" y2="150" stroke="#c0143c" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="440" y="150" width="20" height="40" rx="0" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="434" y="174" font-size="12" fill="#111" text-anchor="end" font-weight="bold">R1  10 k</text>
+<line x1="450" y1="190" x2="450" y2="210" stroke="#117a11" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="450" cy="210" r="4.5" fill="#117a11"/>
+<circle cx="330" cy="310" r="4.5" fill="#c06000"/>
+<line x1="330" y1="310" x2="330" y2="408" stroke="#c06000" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="330" y1="408" x2="348" y2="422" stroke="#c06000" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="348" y1="412" x2="348" y2="448" stroke="#111" stroke-width="4" stroke-linecap="round"/>
+<line x1="348" y1="438" x2="330" y2="452" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<line x1="330" y1="452" x2="330" y2="500" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="330" cy="500" r="4.5" fill="#444"/>
+<polygon points="330,452 341,450 336,441" fill="#444"/>
+<circle cx="339" cy="430" r="30" fill="none" stroke="#111" stroke-width="1.5"/>
+<line x1="348" y1="430" x2="560" y2="430" stroke="#6a2fb5" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="560" y="420" width="60" height="20" rx="0" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="590" y="414" font-size="12" fill="#111" text-anchor="middle" font-weight="bold">R3  10 k</text>
+<line x1="620" y1="430" x2="840" y2="430" stroke="#6a2fb5" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="430" cy="430" r="4.5" fill="#6a2fb5"/>
+<line x1="430" y1="430" x2="430" y2="446" stroke="#6a2fb5" stroke-width="2.5" stroke-linecap="round"/>
+<rect x="420" y="446" width="20" height="40" rx="0" fill="#fff" stroke="#111" stroke-width="2"/>
+<text x="446" y="470" font-size="12" fill="#111" text-anchor="start" font-weight="bold">R4  100 k</text>
+<line x1="430" y1="486" x2="430" y2="500" stroke="#444" stroke-width="2.5" stroke-linecap="round"/>
+<circle cx="430" cy="500" r="4.5" fill="#444"/>
+<text x="322" y="396" font-size="11" fill="#111" text-anchor="end" font-weight="bold">C</text>
+<text x="322" y="472" font-size="11" fill="#111" text-anchor="end" font-weight="bold">E</text>
+<text x="370" y="424" font-size="11" fill="#111" text-anchor="start" font-weight="bold">B</text>
+<text x="292" y="426" font-size="12" fill="#111" text-anchor="end" font-weight="bold">T1  NPN</text>
+<text x="292" y="442" font-size="11" fill="#111" text-anchor="end">2N5249</text>
+<text x="292" y="456" font-size="11" fill="#111" text-anchor="end">lub 2N3904</text>
+<rect x="30" y="560" width="980" height="124" rx="8" fill="#fff" stroke="#bbb" stroke-width="1.5"/>
+<text x="46" y="584" font-size="12.5" fill="#b05a00" text-anchor="start" font-weight="bold">Dochodzi względem Etapu A: R1 (podciąganie B2 do +3,3 V) oraz nadajnik T1 z R3 i R4 na GPIO4.</text>
+<text x="46" y="606" font-size="12.5" fill="#c00" text-anchor="start" font-weight="bold">Nóżki TO-92: 2N3904 = E-B-C, 2N5249 (CDIL) = E-C-B. Sprawdź miernikiem przed lutowaniem.</text>
+<text x="46" y="628" font-size="12.5" fill="#111" text-anchor="start">Masa: T2 lub T3 gniazda RJ12. Symbol z trzema kreskami pod R6 = ta sama masa.</text>
+<text x="46" y="650" font-size="12.5" fill="#111" text-anchor="start">Przed włączeniem nadawania: B3 względem masy ok. 7,5–8 V. Blisko 0 V = T1 stale przewodzi, sprawdź połączenia.</text>
+<text x="46" y="672" font-size="12.5" fill="#111" text-anchor="start">Nadawanie włączać dopiero, gdy moduł jest odłączony od linii.</text>
 </svg>
