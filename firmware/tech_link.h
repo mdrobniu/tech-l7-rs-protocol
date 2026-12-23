@@ -8,6 +8,7 @@
 #pragma once
 #include <cstdint>
 #include <cstring>
+#include <functional>
 #include <deque>
 #include <string>
 #include <vector>
@@ -33,6 +34,7 @@ static const uint8_t TYPE_TEXT = 0x49, TYPE_BIN = 0x50;
 
 class Slave {
  public:
+  std::function<void()> on_rx;
   uint32_t frames_in = 0, bad_in = 0, msgs_in = 0, msgs_out = 0;
 
   void queue(uint8_t type, const std::vector<uint8_t> &data) { q_.push_back({type, data}); }
@@ -57,6 +59,8 @@ class Slave {
       b += 9; left -= 9;
     } else if (b[0] == 0x04 && b[1] == 0x02 && b[2] == 0x01 && left >= 5) {
       c_short = true; b += 5; left -= 5;
+    } else if (b[0] == 0x00 && b[1] == 0x17 && b[2] == 0x88 && left >= 5) {
+      b += 1; left -= 1;                 // zimny start sterownika: pierwsza zapowiedz idzie bez naglowka (rozdz. 25.34)
     } else { bad_in++; return {}; }
     if (left < 4) { bad_in++; return {}; }
     size_t plen = (b[2] << 8) | b[3];
@@ -77,6 +81,7 @@ class Slave {
     } else if (end && !rx_buf_.empty()) {
       rx_.push_back({rx_type_, rx_buf_}); rx_buf_.clear(); msgs_in++;
       if (rx_.size() > 16) rx_.pop_front();
+      if (on_rx) on_rx();      // odbiorca moze od razu wstawic odpowiedz do kolejki - pojdzie juz w tej ramce (jak w module)
     }
 
     // ---- nadawanie ----
@@ -105,6 +110,22 @@ class Slave {
     for (size_t i = 0; i < n; i++) if (f[i] != P[i]) return false;
     return true;
   }
+  // Zimny start sterownika: pyta `02 26 ff f4 17 88 00 00` ("czy jest modul?"), modul odpowiada `02 26 ff f4 17 88 00 06`
+  // (obie ramki z koncowka 02 18 CRC). Potem sterownik sam otwiera lacze, pyta o pola opisu i wysyla INIT + pelny zrzut.
+  static bool is_discovery(const uint8_t *f, size_t n) {
+    static const uint8_t P[] = {0x02, 0x26, 0xff, 0xf4, 0x17, 0x88, 0x00, 0x00};
+    if (n != sizeof(P)) return false;
+    for (size_t i = 0; i < n; i++) if (f[i] != P[i]) return false;
+    return true;
+  }
+  std::vector<uint8_t> discovery_reply() {
+    q_.clear(); rx_.clear(); rx_buf_.clear(); st_ = IDLE; sent_ = 0; discoveries++;
+    std::vector<uint8_t> f = {0x02, 0x26, 0xff, 0xf4, 0x17, 0x88, 0x00, 0x06};
+    uint16_t c = crc16(f.data(), f.size());
+    f.push_back(0x02); f.push_back(0x18); f.push_back(c >> 8); f.push_back(c & 0xff);
+    return f;
+  }
+  uint32_t discoveries = 0;
   // Poczatek lacznosci: modul wysyla ramke powitalna (zapowiedz wiadomosci typu 01 o dlugosci 1, z adresem 04 00 00 i bez
   // naglowka), sterownik odpowiada zgoda, modul wysyla 1 bajt `00`, a zaraz potem wiadomosc binarna z opisem modulu (cfg).
   // Kolejka i stan sa zerowane - po starcie sterownik sam wysyla <INIT|6|1|> i pelny zrzut.
@@ -210,11 +231,28 @@ class ModuleEmu {
     const uint8_t *a = zeros ? Z : net_ip, *b = zeros ? Z : net_mask, *c = zeros ? Z : net_gw;
     return {0x06, 0x02, 0x00, a[0], a[1], a[2], a[3], 0x06, 0x03, 0x00, b[0], b[1], b[2], b[3], 0x06, 0x04, 0x00, c[0], c[1], c[2], c[3]};
   }
+  // Odpowiedz na pytanie sterownika o pola opisu (po jego starcie): wersja, MAC, 28, 2a, 1e, DHCP, IP, maska, brama, DNS, stan 0a.
+  std::vector<uint8_t> describe() const {
+    return {0x04, 0x15, 0x00, 0x03, 0x40,
+            0x0a, 0x14, 0x00, mac_[0], mac_[1], mac_[2], mac_[3], mac_[4], mac_[5], 0x00, 0x00,
+            0x06, 0x28, 0x00, 0x06, 0x00, 0x00, 0x00,
+            0x06, 0x2a, 0x00, 0xf9, 0x01, 0x00, 0x00,
+            0x03, 0x1e, 0x00, 0x01,
+            0x03, 0x01, 0x00, (uint8_t) (req.dhcp ? 1 : 0),
+            0x06, 0x02, 0x00, net_ip[0], net_ip[1], net_ip[2], net_ip[3],
+            0x06, 0x03, 0x00, net_mask[0], net_mask[1], net_mask[2], net_mask[3],
+            0x06, 0x04, 0x00, net_gw[0], net_gw[1], net_gw[2], net_gw[3],
+            0x06, 0x05, 0x00, net_dns[0], net_dns[1], net_dns[2], net_dns[3],
+            0x03, 0x0a, 0x00, 0x01};
+  }
+  uint32_t describe_requests = 0;
   void on_ctrl_bin(const std::vector<uint8_t> &d) {
+    bool asked = false;
     for (size_t i = 0; i + 3 <= d.size();) {
       size_t len = d[i]; uint8_t tag = d[i + 1];
       if (len < 2 || i + 1 + len > d.size()) break;
       const uint8_t *v = d.data() + i + 3; size_t vl = len - 2;
+      if (vl == 0 && (tag == 0x15 || tag == 0x14 || tag == 0x02)) asked = true;     // wpis bez wartosci = pytanie o pole
       if (tag == 0x01 && vl >= 1) {
         net_dhcp_flag = v[0] != 0; net_cfg_rx++; req.dhcp = net_dhcp_flag; req_seq++; req_ms = now_;
         if (net_dhcp_flag) link.queue(TYPE_BIN, net_triple(true));
@@ -235,6 +273,7 @@ class ModuleEmu {
       }
       i += 1 + len;
     }
+    if (asked) { describe_requests++; link.queue(TYPE_BIN, describe()); }
   }
   uint32_t hellos_sent = 0;
   std::deque<Msg> inbox;     // wiadomosci sterownika dla aplikacji
@@ -246,21 +285,32 @@ class ModuleEmu {
       started_ = true; last_id_ = now; last_ack_ = now - ack_spacing_ms; acks_due_ = 0; hellos_sent++;
       return link.restart(hello_cfg);
     }
+    if (Slave::is_discovery(f, n)) {   // sterownik wlasnie wystartowal i szuka modulu
+      started_ = true; last_id_ = now; last_ack_ = now - ack_spacing_ms; acks_due_ = 0;
+      return link.discovery_reply();
+    }
     if (!started_) { started_ = true; last_id_ = now; last_ack_ = now - ack_spacing_ms; }
     if (send_id && now - last_id_ >= id_period_ms) { link.queue(TYPE_BIN, id_payload); last_id_ += id_period_ms; if (now - last_id_ >= id_period_ms) last_id_ = now; ids_sent++; }
-    if (send_acks && acks_due_ > 0 && now - last_ack_ >= ack_spacing_ms) {
-      link.queue(TYPE_BIN, {0x03, 0x1e, 0x00, 0x01}); acks_due_--; last_ack_ = now; acks_sent++;
-    }
+    ack_if_due_();
+    if (!link.on_rx) link.on_rx = [this]() { drain_(); };
     auto r = link.on_frame(f, n);
-    Msg m;
-    while (link.pop_received(m)) {
-      if (m.type == TYPE_TEXT) acks_due_++;
-      else if (m.type == TYPE_BIN) on_ctrl_bin(m.data);
-      inbox.push_back(m); if (inbox.size() > 32) inbox.pop_front();
-    }
+    drain_();
     return r;
   }
  private:
+  void ack_if_due_() {
+    if (send_acks && acks_due_ > 0 && now_ - last_ack_ >= ack_spacing_ms) {
+      link.queue(TYPE_BIN, {0x03, 0x1e, 0x00, 0x01}); acks_due_--; last_ack_ = now_; acks_sent++;
+    }
+  }
+  void drain_() {
+    Msg m;
+    while (link.pop_received(m)) {
+      if (m.type == TYPE_TEXT) { acks_due_++; ack_if_due_(); }      // pierwsze potwierdzenie idzie od razu, w tej samej ramce (nagranie startu)
+      else if (m.type == TYPE_BIN) on_ctrl_bin(m.data);
+      inbox.push_back(m); if (inbox.size() > 32) inbox.pop_front();
+    }
+  }
   bool started_ = false; uint32_t last_id_ = 0, last_ack_ = 0; int acks_due_ = 0; uint8_t mac_[6] = {0, 0, 0, 0, 0, 0}; uint32_t now_ = 0;
 };
 

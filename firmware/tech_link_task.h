@@ -149,7 +149,7 @@ class LinkTask {
       if (n == 2 && buf[1] != 0x26) { buf.clear(); if (c == 0x02) buf.push_back(0x02); continue; }
       if (n > 400) { buf.clear(); continue; }
       // koniec ramki: ... 02 18 CRC_hi CRC_lo, przy czym dlugosc przed 02 18 jest wielokrotnoscia 4
-      if (n < 20 || buf[n - 4] != 0x02 || buf[n - 3] != 0x18 || (n % 4) != 0) continue;
+      if (n < 12 || buf[n - 4] != 0x02 || buf[n - 3] != 0x18 || (n % 4) != 0) continue;     // 12 = ramka wykrywania po starcie sterownika
       uint16_t crc = crc16(buf.data(), n - 4);
       if (crc != (uint16_t) ((buf[n - 2] << 8) | buf[n - 1])) continue;      // 02 18 w srodku danych - czytamy dalej
       uint32_t t_end = micros();
@@ -162,7 +162,7 @@ class LinkTask {
         // zaworu na 9 s - to nie jest utrata lacznosci. Pelny zrzut (<PW>) zamawiamy dopiero po dluzszej ciszy.
         if (now_ms - st_.last_frame_ms > 15000) { live_frames_ = 0; if (enabled_) need_sync_ = true; }
       }
-      if (Slave::is_probe(buf.data(), n - 4)) need_sync_ = false;   // po powitaniu sterownik sam wysyla INIT i pelny zrzut - <PW> zbedne
+      if (Slave::is_probe(buf.data(), n - 4) || Slave::is_discovery(buf.data(), n - 4)) need_sync_ = false;   // po powitaniu sterownik sam wysyla INIT i pelny zrzut - <PW> zbedne
       live_frames_++;
       if (enabled_ && need_sync_ && live_frames_ > 45) { emu_.link.queue_text("<PW>"); need_sync_ = false; st_.syncs_sent++; }
       st_.frames++; st_.last_frame_ms = now_ms;
