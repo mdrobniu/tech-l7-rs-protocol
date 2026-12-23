@@ -46,6 +46,8 @@ class LinkTask {
     lock(); emu_.link.queue(TYPE_BIN, v); st_.times_sent++; unlock();
   }
   bool enabled() const { return enabled_; }
+  // true = sterownik poprosil o czas (wlaczenie "Automatyczny" w ustawieniach czasu) - aplikacja powinna wyslac send_time().
+  bool take_time_request() { lock(); bool r = emu_.time_requests != treq_seen_; treq_seen_ = emu_.time_requests; unlock(); return r; }
   // ---------------- Siec Olimexa sterowana z menu "Modul internetowy" sterownika (praca samodzielna, Etap B) ----------------
   // Sterownik zaznacza DHCP -> Olimex wlacza DHCP. Sterownik podaje adres reczny -> Olimex sprawdza pingiem, czy adres jest
   // wolny, ustawia go, a potem sprawdza brame; gdy brama nie odpowiada, wraca do DHCP (zeby nie odciac sie od sieci).
@@ -140,8 +142,11 @@ class LinkTask {
       last_ok_ms_ = millis();
       lock();
       uint32_t now_ms = millis();
-      if (st_.frames && now_ms - st_.last_frame_ms > 1500) {     // sterownik milczal (restart, wyjety kabel): zaczynamy od nowa
-        emu_.link.abort_tx(); st_.link_restarts++; live_frames_ = 0; if (enabled_) need_sync_ = true;
+      if (st_.frames && now_ms - st_.last_frame_ms > 1500) {     // sterownik milczal: przerwana wiadomosc pojdzie od nowa
+        emu_.link.abort_tx(); st_.link_restarts++;
+        // Przy wlaczonym "Panelu kontrolnym" sterownik co 6 s przerywa odpytywanie na 3,1 s (ramka FF E4), a przy rejestracji
+        // zaworu na 9 s - to nie jest utrata lacznosci. Pelny zrzut (<PW>) zamawiamy dopiero po dluzszej ciszy.
+        if (now_ms - st_.last_frame_ms > 15000) { live_frames_ = 0; if (enabled_) need_sync_ = true; }
       }
       if (Slave::is_probe(buf.data(), n - 4)) need_sync_ = false;   // po powitaniu sterownik sam wysyla INIT i pelny zrzut - <PW> zbedne
       live_frames_++;
@@ -198,6 +203,7 @@ class LinkTask {
     esp_ping_callbacks_t cb; memset(&cb, 0, sizeof(cb)); cb.cb_args = this; cb.on_ping_success = &LinkTask::ping_ok_; cb.on_ping_end = &LinkTask::ping_end_;
     if (esp_ping_new_session(&c, &cb, &ping_) != ESP_OK || esp_ping_start(ping_) != ESP_OK) ping_done_ = true;   // brak pingu = traktuj jak brak odpowiedzi
   }
+  uint32_t treq_seen_ = 0;
   int nst_ = 0; bool nboot_ = false; uint32_t nseq_ = 0; ModuleEmu::NetReq want_; uint8_t cur_ip_[4] = {0, 0, 0, 0};
   const char *nstatus_ = "bez zmian (jak w konfiguracji)"; esp_ping_handle_t ping_ = nullptr; volatile int ping_rx_ = 0; volatile bool ping_done_ = true;
   HardwareSerial *ser_ = nullptr; SemaphoreHandle_t mtx_ = nullptr; ModuleEmu emu_; LinkStats st_;

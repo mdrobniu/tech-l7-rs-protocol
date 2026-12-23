@@ -191,7 +191,7 @@ class ModuleEmu {
   // Olimex NIE zmienia swojej prawdziwej konfiguracji sieci - tylko odpowiada tak jak modul i pokazuje swoje adresy.
   uint8_t net_ip[4] = {0, 0, 0, 0}, net_mask[4] = {255, 255, 255, 0}, net_gw[4] = {0, 0, 0, 0}, net_dns[4] = {0, 0, 0, 0};
   bool net_dhcp_flag = false;
-  uint32_t net_cfg_rx = 0, time_requests = 0;
+  uint32_t net_cfg_rx = 0, time_requests = 0, reg_requests = 0;
   // Zadanie sieci ze sterownika (do wykonania przez aplikacje): req_seq rosnie z kazdym polem, req_ms = czas ostatniego pola.
   struct NetReq { bool dhcp = true; uint8_t ip[4] = {0, 0, 0, 0}, mask[4] = {255, 255, 255, 0}, gw[4] = {0, 0, 0, 0}, dns[4] = {0, 0, 0, 0}; };
   NetReq req; uint32_t req_seq = 0, req_ms = 0;
@@ -222,6 +222,9 @@ class ModuleEmu {
         memcpy(tag == 0x02 ? req.ip : tag == 0x03 ? req.mask : tag == 0x04 ? req.gw : req.dns, v, 4); req_seq++; req_ms = now_;
       } else if (tag == 0x16 && vl >= 8 && v[0] == 0xff && v[7] == 0x7f) {
         time_requests++;
+      } else if (tag == 0x0b) {
+        reg_requests++;    // "Rejestracja" modulu: ST-505 odpowiada 03 0a 00 00, a po uzyskaniu kodu z chmury 03 0a 00 01 + 06 0c 00 <kod LE32>.
+                           // Bez chmury kodu nie ma - nie odpowiadamy (reakcja sterownika na brak odpowiedzi do sprawdzenia).
       }
       i += 1 + len;
     }

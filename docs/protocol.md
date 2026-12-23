@@ -246,13 +246,19 @@ The controller also sends binary messages (type `50`) — the same `[length][tag
 | `03 01 00 01` | DHCP ticked in the controller menu | `06 02 00`+IP, `06 03 00`+mask, `06 04 00`+gateway: first all zeros, then the real values once an address is obtained |
 | `03 01 00 00` | DHCP unticked | the 02/03/04 triple with the current addresses, immediately |
 | `06 02 00`+IP, `06 03 00`+mask, `06 04 00`+gateway, `06 05 00`+DNS | a manually entered address confirmed (one field per message) | no reply; the module changes its address |
+| `03 0b 00 01` | module "Registration" → YES | `03 0a 00 00`, then ~0.2 s later `03 0a 00 01` + `06 0c 00`+code (LE32) — the number shown on screen as the registration code; the code comes from the cloud |
 | `0a 16 00 ff ff ff ff ff ff ff 7f` | "Automatic" enabled in the time settings | no reply within 10 min [H: time request] |
 
 The module version, MAC and IP shown in the controller menu come from the module description (tags `15`, `14`, `02`). The ST-505 reports `03 01 00 00` in its description even when it runs on DHCP.
 
-### 5.5. The `FF E4` frame [C for the frame, H for its purpose] 2 occurrences
+### 5.5. Other devices on the same bus: frame bytes 3–4 are an address [C for the valve, H for the rest]
 
-After "Control panel → Enabled" was ticked, the controller stopped polling the module for 6.0 s and during that time sent, twice and 3.005 s apart, the frame `02 26 ff e4 17 88 00 00` (8 bytes, no `02 18`, no CRC). It then resumed normal polling without a hello. The module does not answer it. Hypothesis: a search for a control panel on the same bus. A parser must reject it and resynchronise on the next `02 26 ff f4` header.
+A frame starts with `02 26` and the next two bytes select the device: `FF F4` — the internet module (everything else in this document), `FF E4` — the control panel, and when a mixing valve with address 12345 was being registered the controller sent `02 26 30 39 …` (0x3039 = 12345).
+
+- **Control panel enabled** [C]: every 6.0 s the controller sends `02 26 ff e4 17 88 00 00` (8 bytes, no `02 18`, no CRC) and does not poll the module for 3.1 s after each one. This goes on for as long as the option is enabled; after about 3 minutes the controller shows the alarm "No communication — Control panel". A module message interrupted by such a pause is sent again.
+- **Valve registration** [C] once: an 80-byte frame `02 26 30 39` + a list of `[identifier 2 B][00 00]` quads, then 9.1 s without polling the module and the message "Operation failed" (there is no valve).
+
+A module replacement must reject these frames, resynchronise on the next `02 26 ff f4` and **must not treat a pause of a few seconds as a lost link** (no full-dump request `<PW>`).
 
 ## 6. Module commands (B3)
 
@@ -341,6 +347,9 @@ Every item visible in the vendor cloud was changed and restored at least once.
 - **Fast changes are coalesced** [C]: the controller sends one message per ~4.5 s and always the current state; of five work-mode changes within 10 s, two were sent.
 - **Manual mode is not reported** [C]: switching valves, the contact and the pump by hand in the controller menu changes no record on RS.
 - **Confirming without a change still sends the record** [C] (contact and pump delays).
+
+- **Work mode `1004`** [C]: 0 normal, 1 holiday, 2 economy, 3 comfort; **heating/cooling `1107`**: 0 heating, 1 cooling, 2 automatic (in cooling, field 6 of the 101 records = 8).
+- **Pump anti-stop** [C]: enabling it starts the pump at once and this is reported (`SU 1002`).
 
 ## 8. The module's cloud channel (for completeness — cannot be reproduced)
 

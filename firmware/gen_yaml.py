@@ -688,6 +688,8 @@ time:
     sub("""          id(rs_frames).publish_state(techrs::parser().frames_ok);
           id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);""","""          techlink::link_task().net_follow = id(siec_ze_sterownika).state;
           techlink::link_task().net_poll();
+          if (techlink::link_task().take_time_request() && id(tx_enable).state && id(czas_sntp).now().is_valid())
+            techlink::link_task().send_time(id(czas_sntp).now().timestamp + ESPTime::timezone_offset());
           { static std::string last; std::string s = techlink::link_task().net_status(); if (s != last) { last = s; id(siec_stan).publish_state(s); } }
           auto st = techlink::link_task().stats();
           id(rs_frames).publish_state(st.frames);

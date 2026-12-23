@@ -242,13 +242,19 @@ Sterownik też wysyła wiadomości binarne (typ `50`) — te same pola `[długo�
 | `03 01 00 01` | zaznaczenie DHCP w menu sterownika | `06 02 00`+IP, `06 03 00`+maska, `06 04 00`+brama: najpierw same zera, po uzyskaniu adresu właściwe wartości |
 | `03 01 00 00` | odznaczenie DHCP | od razu trójka 02/03/04 z aktualnymi adresami |
 | `06 02 00`+IP, `06 03 00`+maska, `06 04 00`+brama, `06 05 00`+DNS | zatwierdzenie adresu wpisanego ręcznie (każde pole osobno) | brak odpowiedzi; moduł zmienia swój adres |
+| `03 0b 00 01` | „Rejestracja” modułu → TAK | `03 0a 00 00`, a po ok. 0,2 s `03 0a 00 01` + `06 0c 00`+kod (LE32) — liczba pokazywana na ekranie jako kod rejestracyjny; kod pochodzi z chmury |
 | `0a 16 00 ff ff ff ff ff ff ff 7f` | włączenie „Automatyczny” w ustawieniach czasu | brak odpowiedzi w ciągu 10 min [H: prośba o czas] |
 
 Wersja modułu, MAC i IP pokazywane w menu sterownika pochodzą z opisu modułu (pola `15`, `14`, `02`). ST-505 podaje w opisie `03 01 00 00` także wtedy, gdy pracuje z DHCP.
 
-### 5.5. Ramka `FF E4` [P co do ramki, H co do celu] 2 sztuki
+### 5.5. Inne urządzenia na tej samej magistrali: bajty 3–4 ramki to adres [P dla zaworu, H dla reszty]
 
-Po zaznaczeniu „Panel kontrolny → Włączony” sterownik przerwał odpytywanie modułu na 6,0 s i w tym czasie wysłał dwa razy, w odstępie 3,005 s, ramkę `02 26 ff e4 17 88 00 00` (8 bajtów, bez `02 18` i bez CRC). Potem wrócił do zwykłego odpytywania bez powitania. Moduł na nią nie odpowiada. Hipoteza: szukanie panelu kontrolnego na tej samej magistrali. Parser musi ją odrzucić i złapać synchronizację na następnym nagłówku `02 26 ff f4`.
+Ramka zaczyna się od `02 26`, a dwa kolejne bajty wybierają urządzenie: `FF F4` — moduł internetowy (cała reszta tego dokumentu), `FF E4` — panel kontrolny, a przy rejestracji zaworu mieszającego o adresie 12345 sterownik wysłał `02 26 30 39 …` (0x3039 = 12345).
+
+- **Panel kontrolny włączony** [P]: sterownik co 6,0 s wysyła `02 26 ff e4 17 88 00 00` (8 bajtów, bez `02 18` i CRC) i po każdej takiej ramce przez 3,1 s nie odpytuje modułu. Trwa to bez końca, dopóki opcja jest włączona; po ok. 3 minutach sterownik pokazuje alarm „Brak komunikacji — Panel kontrolny”. Wiadomość modułu przerwana taką ciszą jest powtarzana.
+- **Rejestracja zaworu** [P] 1 raz: ramka 80 bajtów `02 26 30 39` + lista czwórek `[identyfikator 2 B][00 00]`, potem 9,1 s bez odpytywania modułu i komunikat „Niepowodzenie operacji” (zaworu nie ma).
+
+Zamiennik modułu musi te ramki odrzucać, łapać synchronizację na następnym `02 26 ff f4` i **nie traktować kilkusekundowej ciszy jako utraty łączności** (nie zamawiać pełnego zrzutu `<PW>`).
 
 ## 6. Komendy modułu (B3)
 
@@ -338,6 +344,9 @@ Każda pozycja widoczna w chmurze została co najmniej raz przestawiona i przywr
 - **Szybkie zmiany się zlewają** [P]: sterownik wysyła jedną wiadomość na ok. 4,5 s i zawsze stan aktualny; z pięciu kolejnych zmian trybu pracy w 10 s wysłane zostały dwie.
 - **Praca ręczna nie jest raportowana** [P]: ręczne załączenie zaworów, styku i pompy z menu sterownika nie zmienia żadnego rekordu na RS.
 - **Zatwierdzenie bez zmiany też wysyła rekord** [P] (opóźnienia styku i pompy).
+
+- **Tryb pracy `1004`** [P]: 0 normalny, 1 urlopowy, 2 ekonomiczny, 3 komfortowy; **grzanie/chłodzenie `1107`**: 0 grzanie, 1 chłodzenie, 2 automatyczny (w chłodzeniu pole 6 rekordów 101 = 8).
+- **Antystop pompy** [P]: włączenie od razu uruchamia pompę i jest to raportowane (`SU 1002`).
 
 ## 8. Kanał modułu do chmury (dla porządku — nie do odtworzenia)
 
