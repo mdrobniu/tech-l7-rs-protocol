@@ -233,6 +233,23 @@ Budowa: `id,rodzic,typ,dostęp,txtId,?,?,...`. Pole `dostęp` 0/1 mówi, czy poz
 
 ---
 
+### 5.4. Pola binarne sterownika i menu „Moduł internetowy” [P] 1 sesja z filmem
+
+Sterownik też wysyła wiadomości binarne (typ `50`) — te same pola `[długość][znacznik][00][wartość]`, którymi moduł opisuje się przy starcie (4.2). Moduł nie potwierdza ich przez `03 1e`.
+
+| Pole (sterownik → moduł) | Kiedy | Reakcja modułu |
+|---|---|---|
+| `03 01 00 01` | zaznaczenie DHCP w menu sterownika | `06 02 00`+IP, `06 03 00`+maska, `06 04 00`+brama: najpierw same zera, po uzyskaniu adresu właściwe wartości |
+| `03 01 00 00` | odznaczenie DHCP | od razu trójka 02/03/04 z aktualnymi adresami |
+| `06 02 00`+IP, `06 03 00`+maska, `06 04 00`+brama, `06 05 00`+DNS | zatwierdzenie adresu wpisanego ręcznie (każde pole osobno) | brak odpowiedzi; moduł zmienia swój adres |
+| `0a 16 00 ff ff ff ff ff ff ff 7f` | włączenie „Automatyczny” w ustawieniach czasu | brak odpowiedzi w ciągu 10 min [H: prośba o czas] |
+
+Wersja modułu, MAC i IP pokazywane w menu sterownika pochodzą z opisu modułu (pola `15`, `14`, `02`). ST-505 podaje w opisie `03 01 00 00` także wtedy, gdy pracuje z DHCP.
+
+### 5.5. Ramka `FF E4` [P co do ramki, H co do celu] 2 sztuki
+
+Po zaznaczeniu „Panel kontrolny → Włączony” sterownik przerwał odpytywanie modułu na 6,0 s i w tym czasie wysłał dwa razy, w odstępie 3,005 s, ramkę `02 26 ff e4 17 88 00 00` (8 bajtów, bez `02 18` i bez CRC). Potem wrócił do zwykłego odpytywania bez powitania. Moduł na nią nie odpowiada. Hipoteza: szukanie panelu kontrolnego na tej samej magistrali. Parser musi ją odrzucić i złapać synchronizację na następnym nagłówku `02 26 ff f4`.
+
 ## 6. Komendy modułu (B3)
 
 ### 6.1. Identyfikatory (badana instalacja, 5 stref z czujnikami)
@@ -317,6 +334,10 @@ Każda pozycja widoczna w chmurze została co najmniej raz przestawiona i przywr
 13. **Synchronizacja z chmury** jest dozwolona raz na 15 minut (ograniczenie chmury, nie sterownika).
 
 ---
+
+- **Szybkie zmiany się zlewają** [P]: sterownik wysyła jedną wiadomość na ok. 4,5 s i zawsze stan aktualny; z pięciu kolejnych zmian trybu pracy w 10 s wysłane zostały dwie.
+- **Praca ręczna nie jest raportowana** [P]: ręczne załączenie zaworów, styku i pompy z menu sterownika nie zmienia żadnego rekordu na RS.
+- **Zatwierdzenie bez zmiany też wysyła rekord** [P] (opóźnienia styku i pompy).
 
 ## 8. Kanał modułu do chmury (dla porządku — nie do odtworzenia)
 

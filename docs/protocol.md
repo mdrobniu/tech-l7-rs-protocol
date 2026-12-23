@@ -237,6 +237,23 @@ Layout: `id,parent,type,access,txtId,?,?,...`. The `access` field (0/1) tells wh
 
 ---
 
+### 5.4. Binary fields sent by the controller and the "Internet module" menu [C] 1 filmed session
+
+The controller also sends binary messages (type `50`) — the same `[length][tag][00][value]` fields the module uses to describe itself at start-up (4.2). The module does not acknowledge them with `03 1e`.
+
+| Field (controller → module) | When | Module reaction |
+|---|---|---|
+| `03 01 00 01` | DHCP ticked in the controller menu | `06 02 00`+IP, `06 03 00`+mask, `06 04 00`+gateway: first all zeros, then the real values once an address is obtained |
+| `03 01 00 00` | DHCP unticked | the 02/03/04 triple with the current addresses, immediately |
+| `06 02 00`+IP, `06 03 00`+mask, `06 04 00`+gateway, `06 05 00`+DNS | a manually entered address confirmed (one field per message) | no reply; the module changes its address |
+| `0a 16 00 ff ff ff ff ff ff ff 7f` | "Automatic" enabled in the time settings | no reply within 10 min [H: time request] |
+
+The module version, MAC and IP shown in the controller menu come from the module description (tags `15`, `14`, `02`). The ST-505 reports `03 01 00 00` in its description even when it runs on DHCP.
+
+### 5.5. The `FF E4` frame [C for the frame, H for its purpose] 2 occurrences
+
+After "Control panel → Enabled" was ticked, the controller stopped polling the module for 6.0 s and during that time sent, twice and 3.005 s apart, the frame `02 26 ff e4 17 88 00 00` (8 bytes, no `02 18`, no CRC). It then resumed normal polling without a hello. The module does not answer it. Hypothesis: a search for a control panel on the same bus. A parser must reject it and resynchronise on the next `02 26 ff f4` header.
+
 ## 6. Module commands (B3)
 
 ### 6.1. Identifiers (the installation studied, 5 zones with sensors)
@@ -320,6 +337,10 @@ Every item visible in the vendor cloud was changed and restored at least once.
 13. **Synchronisation from the cloud** is allowed once per 15 minutes (a cloud limit, not a controller limit).
 
 ---
+
+- **Fast changes are coalesced** [C]: the controller sends one message per ~4.5 s and always the current state; of five work-mode changes within 10 s, two were sent.
+- **Manual mode is not reported** [C]: switching valves, the contact and the pump by hand in the controller menu changes no record on RS.
+- **Confirming without a change still sends the record** [C] (contact and pump delays).
 
 ## 8. The module's cloud channel (for completeness — cannot be reproduced)
 

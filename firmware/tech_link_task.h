@@ -8,6 +8,9 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 #include <freertos/task.h>
+#include <esp_netif.h>
+#include <ping/ping_sock.h>
+#include <nvs.h>
 #include "tech_link.h"
 
 namespace techlink {
@@ -43,6 +46,47 @@ class LinkTask {
     lock(); emu_.link.queue(TYPE_BIN, v); st_.times_sent++; unlock();
   }
   bool enabled() const { return enabled_; }
+  // ---------------- Siec Olimexa sterowana z menu "Modul internetowy" sterownika (praca samodzielna, Etap B) ----------------
+  // Sterownik zaznacza DHCP -> Olimex wlacza DHCP. Sterownik podaje adres reczny -> Olimex sprawdza pingiem, czy adres jest
+  // wolny, ustawia go, a potem sprawdza brame; gdy brama nie odpowiada, wraca do DHCP (zeby nie odciac sie od sieci).
+  // Ustawienie jest pamietane we flash. Wolac net_poll() z petli glownej co ok. 1 s.
+  bool net_follow = true;                 // false = tylko odpowiadaj sterownikowi, wlasnej sieci nie zmieniaj
+  const char *net_status() const { return nstatus_; }
+  void net_poll() {
+    esp_netif_t *nif = esp_netif_get_handle_from_ifkey("ETH_DEF");
+    if (nif == nullptr) return;
+    if (!nboot_) {                        // po starcie: przywroc zapamietany adres reczny (ze sprawdzeniem bramy)
+      nboot_ = true; ModuleEmu::NetReq r; nvs_handle_t h; uint8_t st = 0; size_t len = sizeof(r); bool have = false;
+      if (nvs_open("technet", NVS_READONLY, &h) == ESP_OK) {
+        have = nvs_get_u8(h, "static", &st) == ESP_OK && st == 1 && nvs_get_blob(h, "cfg", &r, &len) == ESP_OK && len == sizeof(r);
+        nvs_close(h);
+      }
+      if (have && net_follow) { want_ = r; want_.dhcp = false; apply_static_(nif, want_); start_ping_(want_.gw, 5); nst_ = 2; nstatus_ = "adres reczny z pamieci - sprawdzam brame"; }
+    }
+    refresh_net_(nif);
+    uint32_t seq, ms; ModuleEmu::NetReq r; lock(); seq = emu_.req_seq; ms = emu_.req_ms; r = emu_.req; unlock();
+    switch (nst_) {
+      case 0:
+        if (!net_follow || seq == nseq_ || millis() - ms < 4000) break;      // 4 s: sterownik wysyla pola pojedynczo
+        nseq_ = seq; want_ = r;
+        if (want_.dhcp) { apply_dhcp_(nif); save_(false); nstatus_ = "DHCP (ze sterownika)"; break; }
+        if (!memcmp(want_.ip, "\0\0\0\0", 4)) { nstatus_ = "adres reczny 0.0.0.0 - pominiety"; break; }
+        if (!memcmp(want_.ip, cur_ip_, 4)) { apply_static_(nif, want_); start_ping_(want_.gw, 5); nst_ = 2; break; }
+        start_ping_(want_.ip, 3); nst_ = 1; nstatus_ = "sprawdzam, czy adres jest wolny";
+        break;
+      case 1:
+        if (!ping_done_) break;
+        if (ping_rx_ > 0) { nstatus_ = "adres ze sterownika ZAJETY - nie ustawiony"; nst_ = 0; break; }
+        apply_static_(nif, want_); start_ping_(want_.gw, 5); nst_ = 2; nstatus_ = "adres reczny - sprawdzam brame";
+        break;
+      case 2:
+        if (!ping_done_) break;
+        if (ping_rx_ > 0) { save_(true); nstatus_ = "adres reczny (ze sterownika)"; }
+        else { apply_dhcp_(nif); save_(false); nstatus_ = "brama nie odpowiada - powrot do DHCP"; }
+        nst_ = 0;
+        break;
+    }
+  }
   void send_text(const std::string &t) { lock(); emu_.link.queue_text(t); unlock(); }
   bool pop(Msg &m) {
     lock(); bool ok = !emu_.inbox.empty(); if (ok) { m = emu_.inbox.front(); emu_.inbox.pop_front(); } unlock(); return ok;
@@ -121,6 +165,41 @@ class LinkTask {
     dbg_.push_back({line, us, std::vector<uint8_t>(p, p + n)});
   }
   std::deque<DbgFrame> dbg_; volatile bool debug_ = false;
+  // Adresy Ethernetu Olimexa -> opis modulu i odpowiedzi na menu "Modul internetowy" sterownika.
+  void refresh_net_(esp_netif_t *nif) {
+    esp_netif_ip_info_t ii; esp_netif_dns_info_t di;
+    if (esp_netif_get_ip_info(nif, &ii) != ESP_OK || ii.ip.addr == 0) return;
+    uint8_t ip[4], mask[4], gw[4], dns[4] = {0, 0, 0, 0};
+    memcpy(ip, &ii.ip.addr, 4); memcpy(mask, &ii.netmask.addr, 4); memcpy(gw, &ii.gw.addr, 4);
+    if (esp_netif_get_dns_info(nif, ESP_NETIF_DNS_MAIN, &di) == ESP_OK) memcpy(dns, &di.ip.u_addr.ip4.addr, 4);
+    memcpy(cur_ip_, ip, 4);
+    lock(); emu_.set_net(ip, mask, gw, dns); unlock();
+  }
+  void apply_dhcp_(esp_netif_t *nif) { esp_netif_dhcpc_stop(nif); esp_netif_dhcpc_start(nif); }
+  void apply_static_(esp_netif_t *nif, const ModuleEmu::NetReq &r) {
+    esp_netif_ip_info_t ii; memcpy(&ii.ip.addr, r.ip, 4); memcpy(&ii.netmask.addr, r.mask, 4); memcpy(&ii.gw.addr, r.gw, 4);
+    esp_netif_dhcpc_stop(nif); esp_netif_set_ip_info(nif, &ii);
+    esp_netif_dns_info_t di; memset(&di, 0, sizeof(di)); di.ip.type = ESP_IPADDR_TYPE_V4; memcpy(&di.ip.u_addr.ip4.addr, r.dns, 4);
+    esp_netif_set_dns_info(nif, ESP_NETIF_DNS_MAIN, &di);
+  }
+  void save_(bool is_static) {
+    nvs_handle_t h; if (nvs_open("technet", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_u8(h, "static", is_static ? 1 : 0); if (is_static) nvs_set_blob(h, "cfg", &want_, sizeof(want_));
+    nvs_commit(h); nvs_close(h);
+  }
+  static void ping_ok_(esp_ping_handle_t, void *a) { ((LinkTask *) a)->ping_rx_++; }
+  static void ping_end_(esp_ping_handle_t, void *a) { ((LinkTask *) a)->ping_done_ = true; }
+  void start_ping_(const uint8_t ip[4], int count) {
+    if (ping_ != nullptr) { esp_ping_stop(ping_); esp_ping_delete_session(ping_); ping_ = nullptr; }
+    ping_rx_ = 0; ping_done_ = false;
+    esp_ping_config_t c = ESP_PING_DEFAULT_CONFIG();
+    IP_ADDR4(&c.target_addr, ip[0], ip[1], ip[2], ip[3]);
+    c.count = count; c.interval_ms = 700; c.timeout_ms = 600;
+    esp_ping_callbacks_t cb; memset(&cb, 0, sizeof(cb)); cb.cb_args = this; cb.on_ping_success = &LinkTask::ping_ok_; cb.on_ping_end = &LinkTask::ping_end_;
+    if (esp_ping_new_session(&c, &cb, &ping_) != ESP_OK || esp_ping_start(ping_) != ESP_OK) ping_done_ = true;   // brak pingu = traktuj jak brak odpowiedzi
+  }
+  int nst_ = 0; bool nboot_ = false; uint32_t nseq_ = 0; ModuleEmu::NetReq want_; uint8_t cur_ip_[4] = {0, 0, 0, 0};
+  const char *nstatus_ = "bez zmian (jak w konfiguracji)"; esp_ping_handle_t ping_ = nullptr; volatile int ping_rx_ = 0; volatile bool ping_done_ = true;
   HardwareSerial *ser_ = nullptr; SemaphoreHandle_t mtx_ = nullptr; ModuleEmu emu_; LinkStats st_;
   volatile bool enabled_ = false, need_sync_ = false; uint32_t delay_ms_ = 3, live_frames_ = 0;
 };

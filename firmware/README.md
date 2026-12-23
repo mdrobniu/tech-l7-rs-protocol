@@ -49,3 +49,16 @@ esphome compile tech-l7.yaml
   dozwolona dopiero po odebraniu nazwy strefy ze sterownika. Poprzednie niestandardowe nazwy są w „Strefa N poprzednie
   nazwy". Odcisk sterownika (nazwa + ostatnie pole rekordu wersji) jest zapamiętany; inny po ponownym podłączeniu
   pokazuje „Zmiana sterownika". Nie wiadomo, czy to pole jest unikalne dla egzemplarza.
+
+## Network settings from the controller menu (Stage B) / Sieć z menu sterownika (Etap B)
+
+- **EN.** The controller's "Internet module" menu configures the module over RS. The firmware answers like the module and
+  reports the board's own Ethernet addresses. With the switch "Siec ustawiana ze sterownika" on (default), ticking DHCP on
+  the controller switches the board to DHCP; a manual address is first pinged (not taken if somebody answers), then set,
+  then the gateway is pinged — if it does not answer the board returns to DHCP. The setting is stored in flash. Compiled
+  and unit-tested against the recording; **not run on hardware**.
+- **PL.** Menu „Moduł internetowy" sterownika konfiguruje moduł przez RS. Firmware odpowiada jak moduł i podaje własne
+  adresy Ethernetu płytki. Przy włączonym przełączniku „Siec ustawiana ze sterownika" (domyślnie) zaznaczenie DHCP na
+  sterowniku przełącza płytkę na DHCP; adres ręczny jest najpierw pingowany (nie jest brany, gdy ktoś odpowiada), potem
+  ustawiany, a następnie pingowana jest brama — gdy nie odpowiada, płytka wraca do DHCP. Ustawienie jest pamiętane we
+  flash. Skompilowane i sprawdzone testem na nagraniu; **nie uruchamiane na sprzęcie**.

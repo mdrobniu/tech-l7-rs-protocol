@@ -7,12 +7,11 @@
 // DANE (do 134 B na ramke) -> druga strona: potwierdzenie (licznik narastajaco, 1 = czesc, 3 = komplet) -> KONIEC.
 #pragma once
 #include <cstdint>
+#include <cstring>
 #include <deque>
 #include <string>
 #include <vector>
 
-// Cztery ostatnie znaki identyfikatora modulu internetowego (widoczne w ruchu RS co 10 s jako 06 2b 00 + 4 znaki ASCII).
-// Last four characters of the internet module ID (seen on the RS link every 10 s). Set to the value of YOUR module.
 #ifndef TECH_MODULE_ID_TAIL
 #define TECH_MODULE_ID_TAIL "0000"
 #endif
@@ -184,12 +183,55 @@ class ModuleEmu {
                               0x03, 0x0a, 0x00, 0x01};
     hello_cfg = v;
     id_payload = {0x06, 0x2b, 0x00, (uint8_t) id_tail[0], (uint8_t) id_tail[1], (uint8_t) id_tail[2], (uint8_t) id_tail[3]};
+    memcpy(mac_, mac, 6); memcpy(net_ip, ip, 4); memcpy(net_mask, mask, 4); memcpy(net_gw, gw, 4); memcpy(net_dns, dns, 4);
+  }
+  // --- Siec modulu widziana z menu sterownika "Modul internetowy" (rozdz. 25.26) ---
+  // Sterownik wysyla pola: 01 = DHCP (1 wl., 0 wyl.), 02 IP, 03 maska, 04 brama, 05 DNS, 16 z samymi FF = prosba o czas.
+  // Po polu 01 modul odsyla trojke 02/03/04: po wlaczeniu DHCP najpierw zera, potem adresy; po wylaczeniu - aktualne adresy.
+  // Olimex NIE zmienia swojej prawdziwej konfiguracji sieci - tylko odpowiada tak jak modul i pokazuje swoje adresy.
+  uint8_t net_ip[4] = {0, 0, 0, 0}, net_mask[4] = {255, 255, 255, 0}, net_gw[4] = {0, 0, 0, 0}, net_dns[4] = {0, 0, 0, 0};
+  bool net_dhcp_flag = false;
+  uint32_t net_cfg_rx = 0, time_requests = 0;
+  // Zadanie sieci ze sterownika (do wykonania przez aplikacje): req_seq rosnie z kazdym polem, req_ms = czas ostatniego pola.
+  struct NetReq { bool dhcp = true; uint8_t ip[4] = {0, 0, 0, 0}, mask[4] = {255, 255, 255, 0}, gw[4] = {0, 0, 0, 0}, dns[4] = {0, 0, 0, 0}; };
+  NetReq req; uint32_t req_seq = 0, req_ms = 0;
+  std::vector<uint8_t> last_net_reply;
+  void set_net(const uint8_t ip[4], const uint8_t mask[4], const uint8_t gw[4], const uint8_t dns[4]) {
+    if (!memcmp(ip, net_ip, 4) && !memcmp(mask, net_mask, 4) && !memcmp(gw, net_gw, 4) && !memcmp(dns, net_dns, 4)) return;
+    char tail[4] = {(char) id_payload[3], (char) id_payload[4], (char) id_payload[5], (char) id_payload[6]};
+    uint8_t m[6]; memcpy(m, mac_, 6);
+    set_hello(m, tail, ip, mask, gw, dns);
+    if (req_seq == 0) { memcpy(req.ip, ip, 4); memcpy(req.mask, mask, 4); memcpy(req.gw, gw, 4); memcpy(req.dns, dns, 4); }
+  }
+  std::vector<uint8_t> net_triple(bool zeros) const {
+    static const uint8_t Z[4] = {0, 0, 0, 0};
+    const uint8_t *a = zeros ? Z : net_ip, *b = zeros ? Z : net_mask, *c = zeros ? Z : net_gw;
+    return {0x06, 0x02, 0x00, a[0], a[1], a[2], a[3], 0x06, 0x03, 0x00, b[0], b[1], b[2], b[3], 0x06, 0x04, 0x00, c[0], c[1], c[2], c[3]};
+  }
+  void on_ctrl_bin(const std::vector<uint8_t> &d) {
+    for (size_t i = 0; i + 3 <= d.size();) {
+      size_t len = d[i]; uint8_t tag = d[i + 1];
+      if (len < 2 || i + 1 + len > d.size()) break;
+      const uint8_t *v = d.data() + i + 3; size_t vl = len - 2;
+      if (tag == 0x01 && vl >= 1) {
+        net_dhcp_flag = v[0] != 0; net_cfg_rx++; req.dhcp = net_dhcp_flag; req_seq++; req_ms = now_;
+        if (net_dhcp_flag) link.queue(TYPE_BIN, net_triple(true));
+        last_net_reply = net_triple(false); link.queue(TYPE_BIN, last_net_reply);
+      } else if (tag >= 0x02 && tag <= 0x05 && vl >= 4) {
+        net_cfg_rx++;      // adres wpisany recznie na sterowniku: zapamietujemy zadanie, wykonuje je aplikacja (LinkTask::net_poll)
+        memcpy(tag == 0x02 ? req.ip : tag == 0x03 ? req.mask : tag == 0x04 ? req.gw : req.dns, v, 4); req_seq++; req_ms = now_;
+      } else if (tag == 0x16 && vl >= 8 && v[0] == 0xff && v[7] == 0x7f) {
+        time_requests++;
+      }
+      i += 1 + len;
+    }
   }
   uint32_t hellos_sent = 0;
   std::deque<Msg> inbox;     // wiadomosci sterownika dla aplikacji
 
   // Wolac dla kazdej poprawnej ramki sterownika; now = czas w ms. Zwraca ramke do wyslania.
   std::vector<uint8_t> on_frame(const uint8_t *f, size_t n, uint32_t now) {
+    now_ = now;
     if (Slave::is_probe(f, n)) {       // sterownik nie ma polaczenia z modulem - zaczynamy od powitania
       started_ = true; last_id_ = now; last_ack_ = now - ack_spacing_ms; acks_due_ = 0; hellos_sent++;
       return link.restart(hello_cfg);
@@ -203,12 +245,13 @@ class ModuleEmu {
     Msg m;
     while (link.pop_received(m)) {
       if (m.type == TYPE_TEXT) acks_due_++;
+      else if (m.type == TYPE_BIN) on_ctrl_bin(m.data);
       inbox.push_back(m); if (inbox.size() > 32) inbox.pop_front();
     }
     return r;
   }
  private:
-  bool started_ = false; uint32_t last_id_ = 0, last_ack_ = 0; int acks_due_ = 0;
+  bool started_ = false; uint32_t last_id_ = 0, last_ack_ = 0; int acks_due_ = 0; uint8_t mac_[6] = {0, 0, 0, 0, 0, 0}; uint32_t now_ = 0;
 };
 
 }  // namespace techlink

@@ -882,6 +882,14 @@ select:
           if (idx.has_value()) id(wyslij_tekst).execute(techrs::menu_text(1107, (int) idx.value()));
 
 switch:
+  # Sterownik (menu "Modul internetowy") moze przestawic siec Olimexa: DHCP albo adres reczny. Wylacz, zeby to zablokowac.
+  - platform: template
+    id: siec_ze_sterownika
+    name: "Siec ustawiana ze sterownika"
+    icon: mdi:ip-network
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
   - platform: template
     id: tx_enable
     name: "Emulacja modulu wlaczona"
@@ -1004,6 +1012,11 @@ script:
                 techlink::link_task().send_text(text);
 
 text_sensor:
+  - platform: template
+    id: siec_stan
+    name: "Siec stan"
+    icon: mdi:ip-network
+    entity_category: diagnostic
   - platform: template
     id: rs_last_text
     name: "RS ostatni rekord"
@@ -1666,6 +1679,9 @@ interval:
   - interval: 10s
     then:
       - lambda: |-
+          techlink::link_task().net_follow = id(siec_ze_sterownika).state;
+          techlink::link_task().net_poll();
+          { static std::string last; std::string s = techlink::link_task().net_status(); if (s != last) { last = s; id(siec_stan).publish_state(s); } }
           auto st = techlink::link_task().stats();
           id(rs_frames).publish_state(st.frames);
           id(rs_link).publish_state(st.last_frame_ms != 0 && (millis() - st.last_frame_ms) < 5000);

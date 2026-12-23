@@ -604,6 +604,8 @@ if '--etap-b' in sys.argv:
         assert out.count(old)>=1, old[:60]
         out=out.replace(old,new,1)
     sub('  name: tech-l7\n','  name: tech-l7b\n')
+    sub('switch:\n','switch:\n  # Sterownik (menu "Modul internetowy") moze przestawic siec Olimexa: DHCP albo adres reczny. Wylacz, zeby to zablokowac.\n  - platform: template\n    id: siec_ze_sterownika\n    name: "Siec ustawiana ze sterownika"\n    icon: mdi:ip-network\n    optimistic: true\n    restore_mode: RESTORE_DEFAULT_ON\n    entity_category: config\n')
+    sub('text_sensor:\n','text_sensor:\n  - platform: template\n    id: siec_stan\n    name: "Siec stan"\n    icon: mdi:ip-network\n    entity_category: diagnostic\n')
     sub('  includes:\n    - tech_rs.h\n',"""  includes:
     - tech_rs.h
     - tech_link.h
@@ -684,7 +686,10 @@ time:
             std::string t(msg.data.begin(), msg.data.end());
             if (t.empty()) continue;""")
     sub("""          id(rs_frames).publish_state(techrs::parser().frames_ok);
-          id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);""","""          auto st = techlink::link_task().stats();
+          id(rs_link).publish_state(id(last_frame_ms) != 0 && (millis() - id(last_frame_ms)) < 5000);""","""          techlink::link_task().net_follow = id(siec_ze_sterownika).state;
+          techlink::link_task().net_poll();
+          { static std::string last; std::string s = techlink::link_task().net_status(); if (s != last) { last = s; id(siec_stan).publish_state(s); } }
+          auto st = techlink::link_task().stats();
           id(rs_frames).publish_state(st.frames);
           id(rs_link).publish_state(st.last_frame_ms != 0 && (millis() - st.last_frame_ms) < 5000);
           ESP_LOGD("tech", "lacze: ramek %u, odpowiedzi %u, najdluzsza odpowiedz %u us, potwierdzen %u, identyfikatorow %u",
