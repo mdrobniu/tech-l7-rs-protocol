@@ -23,7 +23,7 @@ Oznaczenia wg pól lutowniczych gniazda modułu: górny rząd T1–T3, dolny B1�
 | Pin | EN | PL |
 |---|---|---|
 | T1, B1 | +12 V — do not connect | +12 V — nie podłączać |
-| T2, T3 | about 0.8 V above the module's ground; not a reliable ground | ok. 0,8 V powyżej masy modułu; nie jest pewną masą |
+| T2, T3 | ground (measured 0 V against the module's ground) | masa (zmierzone 0 V względem masy modułu) |
 | B2 | controller → module, about 3.3 V, idle low | sterownik → moduł, ok. 3,3 V, spoczynek niski |
 | B3 | module → controller, about 8 V, idle low | moduł → sterownik, ok. 8 V, spoczynek niski |
 
@@ -55,7 +55,11 @@ Stage A parts stay. Added / Części z Etapu A zostają. Dochodzą:
 
 Open issues before Stage B / Otwarte sprawy przed Etapem B:
 
-- With the module removed its ground is gone; the reference point on the controller side is not yet established.
-  Po wyjęciu modułu znika jego masa; punkt odniesienia po stronie sterownika nie jest jeszcze ustalony.
+- Ground: T2/T3 of the RJ12 socket (measured 0 V against the module's ground; receiving works with the board grounded there).
+  Masa: T2/T3 gniazda RJ12 (zmierzone 0 V względem masy modułu; odbiór działa z masą płytki w tym punkcie).
+- TO-92 lead order differs between types: 2N3904 is E-B-C, 2N5249 (CDIL) is E-C-B. Check with a multimeter before soldering.
+  Kolejność nóżek TO-92 zależy od typu: 2N3904 to E-B-C, 2N5249 (CDIL) to E-C-B. Sprawdź miernikiem przed lutowaniem.
+- Before enabling transmit, B3 against ground must read about 7.5-8 V; near 0 V means T1 conducts permanently.
+  Przed włączeniem nadawania B3 względem masy ma mieć ok. 7,5-8 V; blisko 0 V oznacza, że T1 stale przewodzi.
 - Never enable transmit while the original module is plugged in (two transmitters on B3).
   Nigdy nie włączaj nadawania, gdy oryginalny moduł jest wpięty (dwa nadajniki na B3).

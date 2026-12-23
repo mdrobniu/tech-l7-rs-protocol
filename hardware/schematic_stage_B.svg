@@ -56,6 +56,7 @@
 <line x1="494" y1="350" x2="470" y2="350" stroke="#2255cc" stroke-width="2" />
 <circle cx="440" cy="370" r="26" fill="#fff" stroke="#222" stroke-width="2"/>
 <text x="440" y="430" font-family="Segoe UI,Arial" font-size="11" fill="#111" font-weight="bold" text-anchor="middle">T1 NPN (2N3904/2N5249/BC547)</text>
+<text x="440" y="443" font-family="Segoe UI,Arial" font-size="10" fill="#b00" font-weight="bold" text-anchor="middle">Nozki TO-92: 2N3904 = E-B-C, 2N5249 (CDIL) = E-C-B. Sprawdz miernikiem!</text>
 <line x1="470" y1="350" x2="440" y2="370" stroke="#2255cc" stroke-width="2" />
 <text x="476" y="348" font-family="Segoe UI,Arial" font-size="10" fill="#2255cc" font-weight="bold" text-anchor="start">B</text>
 <line x1="440" y1="344" x2="440" y2="260" stroke="#b05a00" stroke-width="2" />
@@ -71,4 +72,6 @@
 <text x="380" y="347" font-family="Segoe UI,Arial" font-size="12" fill="#b00" font-weight="bold" text-anchor="middle">+12V: NIE podlaczac do Olimexa</text>
 <text x="58" y="455" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">Z Etapu A zostaja: GND, B2-&gt;R2-&gt;GPIO32, B3-&gt;R5/R6-&gt;GPIO33.</text>
 <text x="58" y="477" font-family="Segoe UI,Arial" font-size="12" fill="#b05a00" font-weight="bold" text-anchor="start">DOCHODZI: R1 (pull-up B2 do 3,3V) + nadajnik T1/R3/R4 z GPIO4. Dopiero teraz wlacz TX.</text>
+<text x="58" y="499" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">Masa = T2/T3 (zmierzone: 0 V wzgledem masy modulu). R1 konieczny, gdy modul jest odlaczony od linii B2.</text>
+<text x="58" y="521" font-family="Segoe UI,Arial" font-size="12" fill="#111" font-weight="bold" text-anchor="start">Po zlozeniu, przed wlaczeniem TX: B3 wzgledem masy ma miec ok. 7,5-8 V (blisko 0 V = T1 przewodzi, sprawdz polaczenia).</text>
 </svg>
